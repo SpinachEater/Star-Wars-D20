@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../js/rules.js';
+import { SPECIES_TRAITS } from '../js/data.js';
 
 const hero = (over = {}) => ({ ...R.newCharacter('Test'), ...over });
 const withScores = (scores) => {
@@ -120,4 +121,52 @@ test('files: gaps are filled, junk is refused, nothing is lost', () => {
   assert.equal(R.normalize({ name: 'Old', abilities: {} }).abilities.str.score, 10);
   assert.throws(() => R.normalize([]));
   assert.throws(() => R.normalize({ hello: 1 }));
+});
+
+// ---------- 1. species ----------
+
+test('species: traits exist for every species and names match real skills', () => {
+  assert.deepEqual(Object.keys(SPECIES_TRAITS).sort(), Object.keys(R.SPECIES).sort());
+  for (const t of Object.values(SPECIES_TRAITS)) for (const [to] of t.bonuses) {
+    assert.ok(['fort', 'ref', 'will', 'init', 'defense'].includes(to) || R.getSkill(to.split(':')[0]), to);
+  }
+});
+
+test('species: bonuses reach skills, saves, initiative and Defense', () => {
+  let c = hero({ species: 'Bothan' });
+  let out = R.calculate(c);
+  assert.equal(skill(c, out, 'Spot').total, 2);
+  assert.equal(skill(c, out, 'Gather Information').why, '+2 Bothan');
+  assert.equal(skill(c, out, 'Listen').total, 0);
+  c = hero({ species: 'Zabrak', classes: [{ name: 'Fringer', level: 1 }] });
+  out = R.calculate(c);
+  assert.deepEqual([out.saves.fort.total, out.saves.ref.total, out.saves.will.total], [4, 1, 2]);
+  assert.equal(R.calculate(hero({ species: 'Cerean' })).initiative, 2);
+  assert.equal(R.calculate(hero({ species: 'Trandoshan' })).defense, R.calculate(hero()).defense + 1);
+});
+
+test('species: a Knowledge bonus needs the right specialty', () => {
+  const c = hero({ species: 'Ithorian' });
+  c.skills.find((s) => s.name === 'Knowledge').spec = 'Wilderness lore';
+  const out = R.calculate(c);
+  assert.deepEqual(out.skills.filter((_, i) => c.skills[i].name === 'Knowledge').map((s) => s.bonus), [2, 0]);
+});
+
+test('species: ability adjustments are added only when asked', () => {
+  const c = hero({ species: 'Wookiee' });
+  assert.equal(R.calculate(c).ability.str.score, 10);
+  c.speciesInScores = false;
+  const out = R.calculate(c);
+  assert.deepEqual([out.ability.str.score, out.ability.dex.mod, out.ability.cha.mod], [14, -1, -1]);
+});
+
+test('sheets saved before automatic bonuses keep their totals', () => {
+  const old = R.newCharacter('Old');
+  delete old.auto; delete old.speciesInScores; old.schema = 1;
+  old.species = 'Bothan';
+  old.skills.find((s) => s.name === 'Spot').misc = 2;
+  const c = R.normalize(old);
+  assert.equal(c.auto, false);
+  assert.equal(skill(c, R.calculate(c), 'Spot').total, 2);
+  assert.equal(R.normalize(R.newCharacter()).auto, true);
 });

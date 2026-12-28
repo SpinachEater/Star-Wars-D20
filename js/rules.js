@@ -1,6 +1,8 @@
 // Game data and calculations. No DOM and no storage in here, so it can be tested on its own.
 // Numbers follow the 2002 Revised Core Rulebook; table numbers are noted beside each block.
 
+import { SPECIES_TRAITS } from './data.js';
+
 export const ABILITIES = [
   ['str', 'Strength'], ['dex', 'Dexterity'], ['con', 'Constitution'],
   ['int', 'Intelligence'], ['wis', 'Wisdom'], ['cha', 'Charisma'],
@@ -192,15 +194,60 @@ const forceInfo = new Map(FORCE_SKILLS.map((s) => [s.name, s]));
 export const getSkill = (name) => skillInfo.get(name) || null;
 export const getForceSkill = (name) => forceInfo.get(name) || null;
 
+// "+2 Dex, -2 Con" becomes {dex: 2, con: -2}
+export function speciesAdjustments(name) {
+  const res = {};
+  for (const [, n, a] of (SPECIES[name] || '').matchAll(/([+-]\d+) (\w+)/g)) res[a.toLowerCase()] = Number(n);
+  return res;
+}
+
+// ---------- automatic bonuses ----------
+
+// Bonuses of the same type do not add up, except these. Untyped ones always add up.
+const STACKING = new Set(['dodge', 'circumstance', 'synergy', '']);
+
+// Collects {to, amount, type, from} entries and adds them up per target.
+function bonusBook() {
+  const all = [];
+  return {
+    all,
+    add: (to, amount, type, from) => all.push({ to, amount, type, from }),
+    total(match) {
+      const best = new Map();
+      let total = 0;
+      const why = [];
+      for (const b of all.filter((x) => (typeof match === 'string' ? x.to === match : match(x.to)))) {
+        const key = STACKING.has(b.type) || b.amount < 0 ? Symbol('stacks') : b.type;
+        if (!best.has(key) || best.get(key).amount < b.amount) best.set(key, b);
+      }
+      for (const b of best.values()) { total += b.amount; why.push(`${signed(b.amount)} ${b.from}`); }
+      return { total, why: why.join(', ') };
+    },
+  };
+}
+// A target such as "Knowledge:wilderness" needs that word in the specialty.
+const fitsSkill = (row) => (to) => {
+  const [name, spec] = to.split(':');
+  return name === row.name && (!spec || String(row.spec || '').toLowerCase().includes(spec));
+};
+
 // Everything on the sheet that is worked out rather than typed in.
 export function calculate(c) {
   const out = { ability: {}, notes: [] };
+  const traits = SPECIES_TRAITS[c.species] || null;
+  const adjust = c.speciesInScores === false ? speciesAdjustments(c.species) : {};
+
+  const book = bonusBook();
+  if (c.auto && traits) for (const [to, amount] of traits.bonuses) book.add(to, amount, to === 'defense' ? 'natural armor' : to === 'Hide' ? 'size' : 'species', c.species);
+  out.bonuses = book.all;
+  const bonus = Object.fromEntries(['fort', 'ref', 'will', 'init', 'defense'].map((k) => [k, book.total(k)]));
+  out.bonus = bonus;
 
   for (const [k] of ABILITIES) {
     const a = c.abilities[k];
-    const base = num(a.score);
+    const base = num(a.score) + (adjust[k] || 0);
     const score = filled(a.temp) ? num(a.temp) : base;
-    out.ability[k] = { score, mod: abilityMod(score), baseMod: abilityMod(base), tempMod: filled(a.temp) ? abilityMod(a.temp) : null };
+    out.ability[k] = { base, adjust: adjust[k] || 0, score, mod: abilityMod(score), baseMod: abilityMod(base), tempMod: filled(a.temp) ? abilityMod(a.temp) : null };
   }
   const mod = (k) => (k ? out.ability[k].mod : 0);
   const size = SIZES[c.size] ?? 0;
@@ -252,8 +299,8 @@ export function calculate(c) {
 
   const dexDef = Math.min(mod('dex'), out.maxDex);
   out.dexDef = dexDef;
-  out.defense = 10 + out.classDef + dexDef + size + num(c.defenseMisc);
-  out.initiative = mod('dex') + num(c.initiativeMisc);
+  out.defense = 10 + out.classDef + dexDef + size + bonus.defense.total + num(c.defenseMisc);
+  out.initiative = mod('dex') + bonus.init.total + num(c.initiativeMisc);
   out.wounds = out.ability.con.score + num(c.wounds.misc);
 
   out.saves = {
@@ -261,7 +308,7 @@ export function calculate(c) {
     ref: { base: sum.ref, ability: mod('dex') },
     will: { base: sum.will, ability: mod('wis') },
   };
-  for (const [k, s] of Object.entries(out.saves)) s.total = s.base + s.ability + num(c.saves[k]);
+  for (const [k, s] of Object.entries(out.saves)) s.total = s.base + s.ability + bonus[k].total + num(c.saves[k]);
 
   out.attack = {};
   for (const [k, a] of [['melee', 'str'], ['ranged', 'dex']]) {
@@ -283,10 +330,12 @@ export function calculate(c) {
     const ranks = num(s.ranks);
     const usable = ranks >= 1 || (info ? info.untrained : true);
     const max = isClass ? out.maxRanks.class : out.maxRanks.cross;
+    const extra = book.total(fitsSkill(s));
     return {
+      bonus: extra.total, why: extra.why,
       ability, isClass, penalty, usable, max, mod: mod(ability),
       over: sum.level > 0 && ranks > max,
-      total: ability || !info ? Math.floor(ranks) + mod(ability) + penalty + num(s.misc) : null,
+      total: ability || !info ? Math.floor(ranks) + mod(ability) + penalty + extra.total + num(s.misc) : null,
     };
   });
 
@@ -319,7 +368,9 @@ export function newCharacter(name = '') {
     if (s.name === 'Knowledge') skills.push(skillRow(s.name));
   }
   return {
-    schema: 1,
+    schema: 2,
+    auto: true, // add species and feat bonuses to the totals
+    speciesInScores: true, // the scores typed in already include the species adjustments
     name, player: '', campaign: '', species: '', size: 'Medium',
     age: '', gender: '', height: '', weight: '', eyes: '', hair: '', skin: '',
     xp: 0,
@@ -351,5 +402,9 @@ export function normalize(input) {
     }
     return ['string', 'number', 'boolean'].includes(typeof over) ? over : base;
   };
-  return merge(newCharacter(), JSON.parse(JSON.stringify(input)));
+  const c = merge(newCharacter(), JSON.parse(JSON.stringify(input)));
+  // Sheets from before automatic bonuses may have them typed in under Misc., so they start switched off.
+  if (typeof input.auto !== 'boolean') c.auto = false;
+  c.schema = 2;
+  return c;
 }

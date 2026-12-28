@@ -1,4 +1,5 @@
 import * as R from './rules.js';
+import { SPECIES_TRAITS } from './data.js';
 import { connect, Conflict } from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -297,14 +298,14 @@ function changed() {
 
 // An input tied to one value in the sheet.
 function field(path, opts = {}) {
-  const { type = 'text', options, label, redraw, ...rest } = opts;
+  const { type = 'text', options, label, redraw, parse = (x) => x, after, ...rest } = opts;
   const v = at(path);
   const common = { 'data-path': path, 'aria-label': label, ...rest };
-  const set = (value) => { put(path, value); if (redraw) drawSheet(); changed(); };
+  const set = (value) => { put(path, value); after?.(value); if (redraw) drawSheet(); changed(); };
   if (options) {
     const all = options.map((o) => (Array.isArray(o) ? o : [o, o]));
-    return h('select', { ...common, onchange: (e) => set(e.target.value) },
-      all.map(([value, text]) => h('option', { value, selected: value === v }, text)));
+    return h('select', { ...common, onchange: (e) => set(parse(e.target.value)) },
+      all.map(([value, text]) => h('option', { value: String(value), selected: value === v }, text)));
   }
   if (type === 'area') return h('textarea', { ...common, value: v, oninput: (e) => set(e.target.value) });
   if (type === 'check') return h('input', { ...common, type: 'checkbox', checked: v, onchange: (e) => set(e.target.checked) });
@@ -323,6 +324,13 @@ function out(fn, cls = '', label) {
   return el;
 }
 function live(el, fn) { const p = () => fn(el, calc); painters.push(p); p(); return el; }
+
+// The automatic part of a total; hover to see where it comes from.
+const auto = (get) => live(h('output', { 'aria-label': 'Automatic bonus' }), (el, c) => {
+  const b = get(c);
+  el.textContent = b.total ? R.signed(b.total) : '0';
+  el.title = b.why || '';
+});
 
 const panel = (title, cls, ...kids) => h('section', { class: `panel ${cls}` }, h('h2', {}, title), ...kids);
 const th = (...names) => h('thead', {}, h('tr', {}, names.map((n) => h('th', { scope: 'col' }, n))));
@@ -351,18 +359,52 @@ function stepper(path, label) {
     h('button', { type: 'button', 'aria-label': `${label} plus 1`, onclick: () => step(1) }, '+'));
 }
 
+// Picking a known species sets its size and speed.
+function applySpecies(name) {
+  const t = SPECIES_TRAITS[name];
+  if (!t) return;
+  for (const k of ['size', 'speed']) {
+    put(k, t[k]);
+    main.querySelector(`[data-path="${k}"]`).value = t[k];
+  }
+}
+
+const BONUS_NAMES = { fort: 'Fortitude', ref: 'Reflex', will: 'Will', init: 'Initiative', defense: 'Defense' };
+function autoSwitch() {
+  const on = sheet.data.auto;
+  const set = (v) => { put('auto', v); drawSheet(); changed(); };
+  return h('div', { class: on ? 'hint' : 'notice' },
+    on ? 'Species bonuses are added to the totals for you. ' : 'Species bonuses are not added to this sheet yet. ',
+    h('button', { type: 'button', class: on ? 'quiet' : '', onclick: async () => {
+      if (on) { set(false); return; }
+      const list = R.calculate({ ...sheet.data, auto: true }).bonuses;
+      const a = await ask('Turn on automatic bonuses?', [
+        h('p', {}, list.length ? 'These will be added. If you already typed any of them into a Misc. box, clear that box so it does not count twice.' : 'Nothing on this sheet gives a bonus yet. New ones will be added as you pick them.'),
+        h('ul', { class: 'scrolling' }, list.map((b) => h('li', {}, `${R.signed(b.amount)} ${BONUS_NAMES[b.to] || b.to.replace(':', ', ')} (${b.from})`)))],
+      [['Cancel', null], ['Turn on', 'ok', 'primary']]);
+      if (a) set(true);
+    } }, on ? 'Turn off' : 'Turn on automatic bonuses'));
+}
+
 function identity() {
   const text = (p, l, cls) => labelled(l, field(p), cls);
   return panel('Character', 'identity',
     h('div', { class: 'grid' },
       text('name', 'Character name', 'wide'), text('player', 'Player'), text('campaign', 'Campaign'),
-      h('label', { class: 'f' }, h('span', {}, 'Species'), field('species', { list: 'species' }),
+      h('label', { class: 'f' }, h('span', {}, 'Species'), field('species', { list: 'species', after: applySpecies }),
         live(h('small', {}), (el) => {
           const s = R.SPECIES[sheet.data.species];
-          el.textContent = !s ? '' : s === 'none' ? 'No ability adjustments' : `${s} (include in scores)`;
+          el.textContent = !s ? '' : s === 'none' ? 'No ability adjustments' : s.replace(/-/g, '\u2212');
         })),
+      labelled('Species adjustments', field('speciesInScores', { options: [[true, 'Already in my scores'], [false, 'Add them for me']], parse: (v) => v === 'true' })),
       labelled('Size', field('size', { options: Object.keys(R.SIZES) })),
       ...['age', 'gender', 'height', 'weight', 'eyes', 'hair', 'skin'].map((k) => text(k, k[0].toUpperCase() + k.slice(1)))),
+    live(h('p', { class: 'hint traits' }), (el) => {
+      const t = SPECIES_TRAITS[sheet.data.species];
+      el.textContent = t ? [t.feats.length ? `Bonus feats: ${t.feats.join(', ')}.` : '', ...t.notes].join(' ').trim() : '';
+      el.hidden = !el.textContent;
+    }),
+    autoSwitch(),
     h('datalist', { id: 'species' }, Object.keys(R.SPECIES).map((s) => h('option', { value: s }))));
 }
 
@@ -411,7 +453,7 @@ function abilities() {
   return panel('Abilities', 'abilities', h('table', {}, th('Ability', 'Score', 'Mod.', 'Temp.', 'Temp. mod.'),
     h('tbody', {}, R.ABILITIES.map(([k, name]) => h('tr', {},
       h('th', { scope: 'row' }, h('b', {}, k.toUpperCase()), h('span', { class: 'full' }, ` ${name}`)),
-      h('td', {}, number(`abilities.${k}.score`, `${name} score`)),
+      h('td', {}, number(`abilities.${k}.score`, `${name} score`), live(h('small', {}), (el, c) => { const a = c.ability[k]; el.textContent = a.adjust ? `${R.signed(a.adjust)} = ${a.base}` : ''; })),
       h('td', {}, out((c) => R.signed(c.ability[k].baseMod), 'big', `${name} modifier`)),
       h('td', {}, number(`abilities.${k}.temp`, `${name} temporary score`)),
       h('td', {}, out((c) => (c.ability[k].tempMod === null ? '' : R.signed(c.ability[k].tempMod)))))))));
@@ -430,10 +472,10 @@ function combat() {
   const o = (fn) => out((c) => R.signed(fn(c)));
   const row = (label, ...cells) => h('div', { class: 'line' }, h('b', {}, label), sum(...cells));
   return panel('Combat', 'combat',
-    row('Defense', out((c) => c.defense, 'big', 'Defense'), part('Base', h('output', {}, '10')), part('Class', o((c) => c.classDef)), part('Dex', o((c) => c.dexDef)), part('Size', o((c) => c.size)), part('Misc.', number('defenseMisc', 'Defense misc.'))),
-    row('Initiative', out((c) => R.signed(c.initiative), 'big', 'Initiative'), part('Dex', o((c) => c.ability.dex.mod)), part('Misc.', number('initiativeMisc', 'Initiative misc.'))),
+    row('Defense', out((c) => c.defense, 'big', 'Defense'), part('Base', h('output', {}, '10')), part('Class', o((c) => c.classDef)), part('Dex', o((c) => c.dexDef)), part('Size', o((c) => c.size)), part('Bonus', auto((c) => c.bonus.defense)), part('Misc.', number('defenseMisc', 'Defense misc.'))),
+    row('Initiative', out((c) => R.signed(c.initiative), 'big', 'Initiative'), part('Dex', o((c) => c.ability.dex.mod)), part('Bonus', auto((c) => c.bonus.init)), part('Misc.', number('initiativeMisc', 'Initiative misc.'))),
     ...[['fort', 'Fortitude', 'Con'], ['ref', 'Reflex', 'Dex'], ['will', 'Will', 'Wis']].map(([k, n, a]) =>
-      row(n, out((c) => R.signed(c.saves[k].total), 'big', `${n} save`), part('Base', o((c) => c.saves[k].base)), part(a, o((c) => c.saves[k].ability)), part('Misc.', number(`saves.${k}`, `${n} misc.`)))),
+      row(n, out((c) => R.signed(c.saves[k].total), 'big', `${n} save`), part('Base', o((c) => c.saves[k].base)), part(a, o((c) => c.saves[k].ability)), part('Bonus', auto((c) => c.bonus[k])), part('Misc.', number(`saves.${k}`, `${n} misc.`)))),
     ...[['melee', 'Melee', 'Str'], ['ranged', 'Ranged', 'Dex']].map(([k, n, a]) =>
       row(n, out((c) => c.attack[k].text, 'big', `${n} attack`), part('Base', o((c) => c.bab)), part(a, o((c) => c.attack[k].ability)), part('Size', o((c) => c.size)), part('Misc.', number(`attack.${k}`, `${n} misc.`)))),
     h('div', { class: 'grid' },
@@ -474,6 +516,7 @@ function skillTable(path, title, force) {
       h('td', {}, field(`${p}.cls`, { label: `${s.name} class skill`, options: force ? [['', 'Class'], ['cross', 'Cross']] : [['', 'Auto'], ['class', 'Class'], ['cross', 'Cross']] })),
       h('td', {}, number(`${p}.ranks`, `${s.name} ranks`, { min: 0, step: 0.5 })),
       h('td', {}, out((c) => { const r = result(c, i); return ability || !known ? R.signed(r.mod + (r.penalty || 0)) : ''; })),
+      h('td', {}, live(h('output', {}), (el, c) => { const r = result(c, i); el.textContent = r?.bonus ? R.signed(r.bonus) : ''; el.title = r?.why || ''; })),
       h('td', {}, (ability || !known) && number(`${p}.misc`, `${s.name} misc.`)),
       h('td', {}, out((c) => { const r = result(c, i); return !r || r.total === null ? '' : r.usable ? R.signed(r.total) : '–'; }, 'big', `${s.name} total`)),
       h('td', {}, (!known || (known.spec && list.filter((o) => o.name === s.name).length > 1)) && removeButton(path, i, 'skill')));
@@ -493,7 +536,7 @@ function skillTable(path, title, force) {
     drawSheet(); changed();
   } }, h('option', { value: '' }, 'Add another…'), more.map((n) => h('option', { value: n }, n)), h('option', { value: '*' }, 'Custom skill'));
   return panel(title, `skills ${path}`, h('p', { class: 'hint' }, max, '. Class skills are bold; – means it needs a rank first.'),
-    h('div', { class: 'scroll' }, h('table', {}, th('Skill', 'Key', 'Class', 'Ranks', 'Mod.', 'Misc.', 'Total', ''), h('tbody', {}, rows))),
+    h('div', { class: 'scroll' }, h('table', {}, th('Skill', 'Key', 'Class', 'Ranks', 'Mod.', 'Bonus', 'Misc.', 'Total', ''), h('tbody', {}, rows))),
     pick || addButton(path, () => ({ name: '', ability: 'int', spec: '', ranks: 0, misc: 0, cls: '' }), 'Add Force skill'));
 }
 

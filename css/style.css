@@ -78,9 +78,12 @@ tbody tr { border-top: 1px solid var(--soft); }
 .row { display: flex; gap: .4rem; align-items: center; margin-bottom: .4rem; }
 .row label { white-space: nowrap; font-size: .85rem; } .row .short { width: 80px; flex: none; }
 .add { margin: .4rem .4rem 0 0; width: auto; }
+.scrolling { max-height: 45vh; overflow: auto; }
+.traits { margin-top: .6rem; } .hint button.quiet { min-height: 0; padding: 0 .2rem; }
+output[title]:not([title='']) { text-decoration: underline dotted; text-underline-offset: 3px; }
 .hint { margin: 0 0 .4rem; font-size: .85rem; color: var(--muted); }
 .skills th[scope=row] { min-width: 130px; } .skills th input { margin-top: 2px; }
-.skills td:nth-child(3) { min-width: 78px; } .skills td:nth-child(4), .skills td:nth-child(6) { min-width: 54px; }
+.skills td:nth-child(3) { min-width: 78px; } .skills td:nth-child(4), .skills td:nth-child(7) { min-width: 54px; }
 .skills input, .skills select { padding: .15rem .25rem; min-height: 28px; }
 .skills tr.cls th > span { font-weight: 700; }
 .skills tr.over { background: #fbe5e1; } .skills tr.over td:nth-child(4) input { border-color: var(--bad); }
