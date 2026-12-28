@@ -9,6 +9,7 @@ import * as Fac from '../js/factions.js';
 import * as S from '../js/ships.js';
 import * as D from '../js/droids.js';
 import * as L from '../js/levels.js';
+import * as P from '../js/portrait.js';
 import * as H from '../js/health.js';
 import * as F from '../js/fight.js';
 import * as Force from '../js/force.js';
@@ -1215,4 +1216,19 @@ test('craft: the pilot, speed, range, training and damage count', () => {
   assert.match(S.hitCraft({ ...x, shields: 0, hull: 5 }, 30, false).text, /Disabled/);
   c.craft = [x];
   assert.deepEqual(R.normalize(c).craft, [x]);
+});
+
+test('the picture stays with the sheet, and anything else in its place is dropped', () => {
+  const c = R.newCharacter('A');
+  assert.equal(c.portrait, '');
+  const ok = 'data:image/jpeg;base64,/9j/4AAQ==';
+  assert.equal(R.normalize({ ...c, portrait: ok }).portrait, ok);
+  for (const bad of ['https://example.com/a.jpg', 'data:image/svg+xml;base64,AAAA', `${ok}"x`, `data:image/jpeg;base64,${'A'.repeat(P.MOST)}`, 5]) {
+    assert.equal(R.normalize({ ...c, portrait: bad }).portrait, '');
+  }
+  const { portrait, ...older } = c;
+  assert.equal(R.normalize(older).portrait, '');
+  assert.equal(D.MODELS && L.startDroid({ ...c, portrait: ok }, Object.keys(D.MODELS)[0]).portrait, ok);
+  assert.deepEqual(P.fit(4000, 2000), [480, 240]);
+  assert.deepEqual(P.fit(100, 50), [100, 50]);
 });

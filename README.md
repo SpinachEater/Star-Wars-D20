@@ -13,6 +13,8 @@ It works out species traits, feat bonuses, weapon attacks, skill points, feat an
 prestige requirements, damage, dark side effects and speed. Sheets saved before those existed keep their
 totals until "Turn on automatic bonuses" is pressed.
 
+Each character can have a picture. The page shrinks it and keeps it inside the sheet, with every saved version.
+
 ## Connect it
 
 Until `js/config.js` holds a Firebase config, the page runs in trial mode: no sign-in, and sheets are

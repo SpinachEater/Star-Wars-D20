@@ -1,6 +1,7 @@
 // Game data and calculations. No DOM and no storage in here, so it can be tested on its own.
 // Numbers follow the 2002 Revised Core Rulebook; table numbers are noted beside each block.
 
+import { isPortrait } from './portrait.js';
 import { SPECIES, SPECIES_TRAITS, FEAT_BONUSES, REPEATABLE, CLASS_FEATS, SABER_LEVELS, WEAPONS, ARMOR as ARMOR_LIST, PRESTIGE, CLASS_POINTS, CLASS_DUE, FEAT_NEEDS, KNIGHT_FEAT, CLASS_ABILITIES, ARCHETYPES, abilityNote, JEDI_CLASSES, SITH_CLASSES } from './data.js';
 import { EXTRA_FEATS } from './feats.js';
 import { MERGED, MERGED_INTO, HOUSE_CLASSES } from './house.js';
@@ -842,6 +843,7 @@ export function newCharacter(name = '') {
     auto: true, // add species and feat bonuses to the totals
     speciesInScores: true, // the scores typed in already include the species adjustments
     name, player: '', campaign: '', species: '', size: 'Medium',
+    portrait: '', // a small picture as text, made by readPortrait in portrait.js
     age: '', gender: '', height: '', weight: '', eyes: '', hair: '', skin: '',
     xp: 0,
     classes: [{ name: 'Fringer', level: 1 }],
@@ -890,6 +892,7 @@ export function normalize(input) {
   const mods = (x) => ({ personal: false, ...x, mods: x.mods && typeof x.mods === 'object' ? x.mods : {} });
   c.weapons = c.weapons.map((x) => mods({ base: '', kind: '', bonus: 0, prof: '', sight: '', ...x }));
   c.armor = c.armor.map((x) => mods({ base: '', ...x }));
+  if (!isPortrait(c.portrait)) c.portrait = '';
   c.schema = 2;
   return c;
 }

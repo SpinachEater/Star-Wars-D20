@@ -13,6 +13,7 @@ import { MODELS, DEGREES, MOVES, QUIRKS, ACCESSORIES, APPENDAGES, PROFESSIONS, d
 import { startDroid } from './levels.js';
 import { GEAR, findGear, startingCredits } from './gear.js';
 import { CYBER, findCyber, partCost } from './cyber.js';
+import { isPortrait, readPortrait } from './portrait.js';
 import { connect, Conflict } from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -167,6 +168,7 @@ async function showList() {
     h('h1', {}, 'Your characters'),
     shown.length ? h('ul', {}, shown.map((s) => h('li', {},
       h('button', { type: 'button', class: 'card', onclick: () => openSheet(s.id) },
+        isPortrait(s.data?.portrait) && h('img', { src: s.data.portrait, alt: '' }),
         h('strong', {}, s.name || 'Unnamed character'),
         h('span', {}, `${s.archived ? 'Archived. ' : ''}Version ${s.version}, saved ${when(s.savedAt)}`)),
       h('button', { type: 'button', class: 'quiet', onclick: () => setArchived(s.id, !s.archived) }, s.archived ? 'Unarchive' : 'Archive'))))
@@ -426,9 +428,30 @@ function autoSwitch() {
     } }, on ? 'Turn off' : 'Turn on automatic bonuses'));
 }
 
+// The picture and its buttons. The chosen file is shrunk here and never sent anywhere on its own.
+function portrait() {
+  const has = !!sheet.data.portrait;
+  const file = h('input', { type: 'file', accept: 'image/*', hidden: true, 'aria-label': 'Picture file', onchange: async () => {
+    const target = sheet;
+    try {
+      const picture = await readPortrait(file.files[0]);
+      if (sheet !== target) return; // another sheet was opened meanwhile
+      put('portrait', picture);
+      drawSheet(); changed();
+      toast('Picture added. Save to keep it.');
+    } catch (e) { toast(explain(e)); }
+    file.value = '';
+  } });
+  return h('div', { class: has ? 'portrait' : 'portrait empty' },
+    has ? h('img', { src: sheet.data.portrait, alt: `Picture of ${sheet.data.name || 'the character'}` }) : h('div', { class: 'blank' }, 'No picture yet'),
+    h('div', { class: 'choose' },
+      h('button', { type: 'button', onclick: () => file.click() }, has ? 'Change picture' : 'Add picture'), file,
+      has && h('button', { type: 'button', class: 'quiet', onclick: () => { put('portrait', ''); drawSheet(); changed(); } }, 'Remove picture')));
+}
+
 function identity() {
   const text = (p, l, cls) => labelled(l, field(p), cls);
-  return panel('Character', 'identity',
+  return panel('Character', 'identity', h('div', { class: 'who' }, portrait(),
     h('div', { class: 'grid' },
       text('name', 'Character name', 'wide'), text('player', 'Player'), text('campaign', 'Campaign'),
       h('label', { class: 'f' }, h('span', {}, 'Species'), field('species', { list: 'species', after: applySpecies }),
@@ -438,7 +461,7 @@ function identity() {
         })),
       labelled('Species adjustments', field('speciesInScores', { options: [[true, 'Already in my scores'], [false, 'Add them for me']], parse: (v) => v === 'true' }), 'wide'),
       labelled('Size', field('size', { options: Object.keys(R.SIZES) })),
-      ...['age', 'gender', 'height', 'weight', 'eyes', 'hair', 'skin'].map((k) => text(k, k[0].toUpperCase() + k.slice(1)))),
+      ...['age', 'gender', 'height', 'weight', 'eyes', 'hair', 'skin'].map((k) => text(k, k[0].toUpperCase() + k.slice(1))))),
     live(h('p', { class: 'hint traits' }), (el) => {
       const t = SPECIES_TRAITS[sheet.data.species];
       el.textContent = t ? [t.feats.length ? `Bonus feats: ${t.feats.join(', ')}.` : '', ...t.notes].join(' ').trim() : '';
