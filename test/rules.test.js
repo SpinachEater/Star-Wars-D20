@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../js/rules.js';
+import * as L from '../js/levels.js';
 import { SPECIES_TRAITS, FEAT_BONUSES, CLASS_FEATS, WEAPONS, ARMOR, WEAPON_GROUPS, PRESTIGE, FEAT_NEEDS } from '../js/data.js';
 
 const hero = (over = {}) => ({ ...R.newCharacter('Test'), ...over });
@@ -444,4 +445,49 @@ test('Force skills: closed without the feat', () => {
   assert.equal(force(c, 'Fear').locked, 'Sense');
   c.forceSkills.find((s) => s.name === 'Fear').ranks = 1;
   assert.ok(R.calculate(c).notes.some((n) => n.includes('Sense feat')));
+});
+
+// ---------- 9. level up ----------
+
+test('level up: vitality, Force Point, feats and points', () => {
+  const c = hero({ classes: [{ name: 'Soldier', level: 2 }], xp: 3000, species: 'Human' });
+  c.abilities.con.score = 14; c.abilities.int.score = 12; c.vitality = { max: 20, current: 15 }; c.forcePoints = 2;
+  const plan = L.levelPlan(c, 'Soldier');
+  assert.deepEqual([plan.level, plan.die, plan.points, plan.ability, plan.warnings.length], [3, 10, 6, false, 0]);
+  assert.deepEqual(plan.due.map((d) => d.from).sort(), ['Soldier 3', 'level 3']);
+  const climb = c.skills.findIndex((s) => s.name === 'Intimidate');
+  const spot = c.skills.findIndex((s) => s.name === 'Spot');
+  const next = L.levelUp(c, { className: 'Soldier', roll: 7, feats: [feat('Quickness'), feat('Dodge')], added: { [`skills.${climb}`]: 3, [`skills.${spot}`]: 3 } });
+  assert.deepEqual([next.vitality.max, next.vitality.current, R.calculate(next).vitality, next.forcePoints], [29, 27, 32, 3]);
+  assert.deepEqual([next.skills[climb].ranks, next.skills[spot].ranks, next.feats.length], [3, 1.5, 2]);
+  assert.equal(c.classes[0].level, 2, 'the original is untouched');
+  assert.equal(R.calculate(next).points.left - R.calculate(c).points.left, 0);
+});
+
+test('level up: ability first, so better Constitution counts for this roll', () => {
+  const c = hero({ classes: [{ name: 'Scout', level: 3 }], xp: 6000 });
+  c.abilities.con.score = 13;
+  assert.equal(L.levelPlan(c, 'Scout').ability, true);
+  const next = L.levelUp(c, { className: 'Scout', roll: 1, ability: 'con' });
+  assert.deepEqual([next.vitality.max, next.wounds.current], [3, 11]);
+  c.abilities.con.score = 4;
+  assert.equal(L.levelUp(c, { className: 'Scout', roll: 1 }).vitality.max, 1);
+});
+
+test('level up: new classes, warnings and Force limits', () => {
+  const c = hero({ classes: [{ name: 'Jedi Guardian', level: 3 }], xp: 0, forcePoints: 5 });
+  const w = (n) => L.levelPlan(c, n).warnings.join(' ');
+  assert.match(w('Jedi Consular'), /only one/);
+  assert.match(w('Elite Trooper'), /still missing/);
+  assert.match(w('Scout'), /needs 6,000 XP/);
+  assert.equal(L.levelUp(c, { className: 'Jedi Guardian', roll: 5 }).forcePoints, 6);
+  const s = hero({ classes: [{ name: 'Scout', level: 5 }], forcePoints: 5 });
+  assert.equal(L.levelUp(s, { className: 'Scout', roll: 5 }).forcePoints, 5);
+  assert.equal(L.levelPlan(hero({ classes: [{ name: 'Scout', level: 20 }] }), 'Scout').blocked, true);
+  // Taking Alter opens Move Object in the same level.
+  const j = hero({ classes: [{ name: 'Jedi Guardian', level: 2 }] });
+  const i = j.forceSkills.findIndex((x) => x.name === 'Move Object');
+  const up = L.levelUp(j, { className: 'Jedi Guardian', roll: 3, feats: [feat('Alter')], added: { [`forceSkills.${i}`]: 2 } });
+  assert.equal(up.forceSkills[i].ranks, 2);
+  assert.equal(L.levelUp(j, { className: 'Jedi Guardian', roll: 3, added: { [`forceSkills.${i}`]: 2 } }).forceSkills[i].ranks, 0);
 });

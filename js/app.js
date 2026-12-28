@@ -1,5 +1,6 @@
 import * as R from './rules.js';
 import { SPECIES_TRAITS, WEAPON_GROUPS, WEAPONS, ARMOR, PRESTIGE } from './data.js';
+import { makeGuides } from './guides.js';
 import { connect, Conflict } from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -50,9 +51,10 @@ function explain(err) {
 }
 
 // Shows a dialog and resolves with the value of the button pressed (null if dismissed).
-function ask(title, body, buttons) {
+function ask(title, body, buttons, cls = '') {
   return new Promise((resolve) => {
     let answer = null;
+    dialog.className = cls;
     dialog.replaceChildren(
       h('h2', {}, title), ...[body].flat(),
       h('div', { class: 'actions' }, buttons.map(([label, value, cls]) =>
@@ -62,6 +64,8 @@ function ask(title, body, buttons) {
     dialog.showModal();
   });
 }
+
+const guides = makeGuides({ h, ask });
 
 // ---------- unsaved work, kept in this browser until it is saved ----------
 
@@ -280,6 +284,15 @@ function download() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+async function levelUp() {
+  const done = await guides.levelUp(sheet.data);
+  if (!done) return;
+  sheet.data = done.data;
+  drawSheet();
+  changed();
+  await save(`Level ${done.level}`);
+}
+
 // ---------- the sheet ----------
 
 const at = (path) => path.split('.').reduce((o, k) => o[k], sheet.data);
@@ -457,6 +470,7 @@ function classes() {
   return panel('Class and level', 'classes',
     h('div', { class: 'scroll' }, h('table', {}, th('Class', 'Level', 'Attack', 'Fort', 'Ref', 'Will', 'Defense', 'Rep.', ''), h('tbody', {}, rows))),
     addButton('classes', () => ({ name: Object.keys(R.CLASSES).find((n) => !sheet.data.classes.some((c) => c.name === n)) || 'Fringer', level: 1 }), 'Add class'),
+    h('button', { type: 'button', class: 'add', onclick: levelUp }, 'Level up…'),
     h('div', { class: 'grid' },
       labelled('Character level', out((c) => c.level, 'big')),
       labelled('Experience points', number('xp')),

@@ -363,3 +363,5 @@ export const FEAT_NEEDS = {
   'Sith Sword Expert Defense': { dex: 13, sith: 5, bab: 5, ...feats(FS, 'Control', 'Exotic Weapon Proficiency (Sith sword)', 'Sith Sword Defense') },
   'Sith Sword Mastery': { dex: 13, sith: 8, bab: 8, ...feats(FS, 'Control', 'Exotic Weapon Proficiency (Sith sword)', 'Sith Sword Defense') },
 };
+export const KNIGHT_FEATS = ['Burst of Speed', 'Knight Speed', 'Dissipate Energy', 'Lightsaber Defense', 'Knight Defense', 'Force Mastery', 'Force Mind', 'Knight Mind', 'Weapon Focus (lightsaber)'];
+export const TRAINING_FEATS = ['Alter', 'Control', 'Sense'];
