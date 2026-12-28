@@ -1,7 +1,7 @@
 // Game data and calculations. No DOM and no storage in here, so it can be tested on its own.
 // Numbers follow the 2002 Revised Core Rulebook; table numbers are noted beside each block.
 
-import { SPECIES_TRAITS, FEAT_BONUSES, REPEATABLE, CLASS_FEATS } from './data.js';
+import { SPECIES_TRAITS, FEAT_BONUSES, REPEATABLE, CLASS_FEATS, SABER_LEVELS, WEAPONS, ARMOR as ARMOR_LIST } from './data.js';
 
 export const ABILITIES = [
   ['str', 'Strength'], ['dex', 'Dexterity'], ['con', 'Constitution'],
@@ -211,7 +211,8 @@ export function readFeat(row) {
   if (featInfo.has(text.toLowerCase())) return { name: featInfo.get(text.toLowerCase()), detail };
   const [, name, inner] = text.match(/^(.*?)\s*\((.*)\)$/) || [];
   if (name && featInfo.has(name.toLowerCase())) return { name: featInfo.get(name.toLowerCase()), detail: inner };
-  return { name: text, detail };
+  const joined = featInfo.get(`${text} (${detail})`.toLowerCase());
+  return joined ? { name: joined, detail: '' } : { name: text, detail };
 }
 export const featText = (f) => (f.detail ? `${f.name} (${f.detail})` : f.name);
 export const sameFeat = (a, b) => featText(a).toLowerCase() === featText(b).toLowerCase();
@@ -252,6 +253,92 @@ export function featBonuses(f) {
     return to ? [[to, 3, 'competence']] : [];
   }
   return FEAT_BONUSES[f.name] || [];
+}
+
+// ---------- weapons and armor ----------
+
+// "double lightsaber" and "Lightsaber, double" are the same weapon.
+const words = (t) => String(t || '').toLowerCase().replace(/bladed|strike|[^a-z0-9 -]/g, ' ').split(/[\s-]+/).filter(Boolean).sort().join(' ');
+export const sameWeapon = (a, b) => !!words(a) && words(a) === words(b);
+export const findWeapon = (row) => WEAPONS.find((x) => sameWeapon(x.name, row.base)) || WEAPONS.find((x) => sameWeapon(x.name, row.name)) || null;
+export const findArmor = (row) => ARMOR_LIST.find((x) => sameWeapon(x.name, row.base)) || ARMOR_LIST.find((x) => sameWeapon(x.name, row.name)) || null;
+
+// What picking from the book writes into a row. The row stays editable.
+export function fillWeapon(name) {
+  const x = WEAPONS.find((o) => o.name === name);
+  return { base: x.name, name: x.name, damage: x.damage, critical: x.critical, range: x.range, type: x.type, size: x.size, weight: x.weight, special: x.special, kind: x.kind };
+}
+const smallFolk = (c) => (num(c.speed) || 10) < 8;
+export function fillArmor(name, c) {
+  const x = ARMOR_LIST.find((o) => o.name === name);
+  return {
+    base: x.name, name: x.name, type: x.type, maxDex: x.maxDex, dr: String(x.dr), penalty: x.penalty,
+    speed: String(x.speed[smallFolk(c) ? 1 : 0]), weight: (SIZES[c.size] ?? 0) > 0 ? x.weight / 2 : x.weight,
+    proficient: hasArmorFeat(allFeats(c), x.type),
+  };
+}
+const hasArmorFeat = (owned, type) => owned.some((f) => f.name === `Armor Proficiency (${String(type).toLowerCase()})`);
+
+export function isProficient(owned, info) {
+  if (!info || info.name === 'Unarmed strike' || info.name === 'Combat gloves') return true;
+  if (info.group === 'exotic') return owned.some((f) => f.name === 'Exotic Weapon Proficiency' && sameWeapon(f.detail, info.name));
+  const group = info.group.split(' ');
+  // "blaster pistols", "simple" and "simple weapons" all count
+  return owned.some((f) => f.name === 'Weapon Group Proficiency' && (f.detail.toLowerCase().includes(info.group) || group.length === 2 && group[1] === 'weapons' && f.detail.toLowerCase().trim() === group[0]));
+}
+
+const UNARMED = [['Advanced Martial Arts', '3d4', '18\u201320'], ['Improved Martial Arts', '2d4', '19\u201320'], ['Martial Arts', '1d4', '20']];
+// Adds a number to each half of "1d6/1d6" and folds it into "4d6+1"
+const addDamage = (text, n) => text.split('/').map((part) => {
+  const [, dice, plus] = part.match(/^\s*(\d+d\d+)\s*([+-]\s*\d+)?\s*$/) || [];
+  if (!dice) return part;
+  const sum = n + Number((plus || '0').replace(/\s/g, ''));
+  return dice + (sum ? signed(sum) : '');
+}).join('/');
+const addDice = (text, n) => text.replace(/(\d+)d/g, (_, d) => `${Number(d) + n}d`);
+
+// Attack and damage for one weapon, from the finished sheet `out`.
+function weaponLine(c, out, row) {
+  const info = findWeapon(row);
+  const kind = row.kind || info?.kind || '';
+  const owned = out.feats;
+  const names = [row.base, row.name, info?.name];
+  const chosen = (feat) => owned.some((f) => f.name === feat && names.some((n) => sameWeapon(f.detail, n) || (sameWeapon(n, 'Combat gloves') && sameWeapon(f.detail, 'combat glove'))));
+  const res = { info, kind, attack: null, text: '', why: '', damage: String(row.damage || ''), damageWhy: '', proficient: row.prof ? row.prof === 'yes' : isProficient(owned, info) };
+  if (!kind) return res;
+  const why = [];
+  const plus = (n, from) => { if (n) why.push(`${signed(n)} ${from}`); return n; };
+  const str = out.ability.str.mod;
+  const dex = out.ability.dex.mod;
+  const finesse = kind === 'melee' && dex > str && chosen('Weapon Finesse');
+  const base = out.attack[kind === 'melee' ? 'melee' : 'ranged'];
+  let total = plus(base.total, kind === 'melee' ? 'melee attack' : 'ranged attack');
+  if (finesse) total += plus(dex - str, 'Weapon Finesse');
+  if (chosen('Weapon Focus')) total += plus(1, 'Weapon Focus');
+  if (!res.proficient) total += plus(-4, 'not proficient');
+  total += plus(num(row.bonus), 'weapon bonus');
+  res.attack = total;
+  res.text = attackSequence(total, out.bab);
+  res.why = why.join(', ');
+
+  const dmg = [];
+  let text = res.damage;
+  const unarmed = info?.name === 'Unarmed strike' || info?.name === 'Combat gloves';
+  const art = c.auto && unarmed && UNARMED.find(([n]) => owned.some((f) => f.name === n));
+  if (art) { text = text.replace(/\d+d\d+/, art[1]); dmg.push(art[0]); res.critical = art[2]; }
+  if (c.auto && info?.saber && out.saberDice) { text = addDice(text, out.saberDice); dmg.push(`+${out.saberDice}d8 from class levels`); }
+  const usesStr = kind !== 'ranged' ? !info?.noStrength : !!info?.strength;
+  if (usesStr && str && text) {
+    // A weapon one size larger than you needs both hands: half again the bonus.
+    const mine = SIZES[c.size] ?? 0;
+    const two = kind === 'melee' && row.size in SIZES && SIZES[row.size] < mine;
+    const add = two && str > 0 ? Math.floor(str * 1.5) : str;
+    text = addDamage(text, add);
+    dmg.push(`${signed(add)} Strength${two ? ', two hands' : ''}`);
+  }
+  res.damage = text;
+  res.damageWhy = dmg.join(', ');
+  return res;
 }
 
 // ---------- automatic bonuses ----------
@@ -381,6 +468,15 @@ export function calculate(c) {
     out.attack[k] = { ability: mod(a), total, text: attackSequence(total, sum.bab) };
   }
 
+  out.saberDice = rows.reduce((t, r) => t + (r.custom ? 0 : (SABER_LEVELS[r.name] || []).filter((l) => l <= num(r.level)).length), 0);
+  out.weapons = c.weapons.map((x) => weaponLine(c, out, x));
+  for (const a of worn) {
+    const type = findArmor(a)?.type || a.type;
+    if (a.proficient !== false && ['light', 'medium', 'heavy', 'powered'].includes(String(type).toLowerCase()) && !hasArmorFeat(owned, type)) {
+      out.notes.push(`${a.name || 'Worn armor'} needs Armor Proficiency (${type.toLowerCase()}), which is not among your feats. Untick Proficient if you do not have it.`);
+    }
+  }
+
   out.maxRanks = { class: sum.level + 3, cross: (sum.level + 3) / 2 };
   out.maxForceRanks = { class: forceLevel ? forceLevel + 3 : 0, cross: forceLevel ? (forceLevel + 3) / 2 : 0 };
 
@@ -472,6 +568,8 @@ export function normalize(input) {
   const c = merge(newCharacter(), JSON.parse(JSON.stringify(input)));
   // Sheets from before automatic bonuses may have them typed in under Misc., so they start switched off.
   if (typeof input.auto !== 'boolean') c.auto = false;
+  c.weapons = c.weapons.map((x) => ({ base: '', kind: '', bonus: 0, prof: '', ...x }));
+  c.armor = c.armor.map((x) => ({ base: '', ...x }));
   c.schema = 2;
   return c;
 }

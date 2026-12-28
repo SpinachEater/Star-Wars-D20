@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../js/rules.js';
-import { SPECIES_TRAITS, FEAT_BONUSES, CLASS_FEATS } from '../js/data.js';
+import { SPECIES_TRAITS, FEAT_BONUSES, CLASS_FEATS, WEAPONS, ARMOR, WEAPON_GROUPS } from '../js/data.js';
 
 const hero = (over = {}) => ({ ...R.newCharacter('Test'), ...over });
 const withScores = (scores) => {
@@ -222,4 +222,77 @@ test('feats: a species bonus feat has its effect, and free class feats are known
   assert.ok(names({ classes: [{ name: 'Jedi Guardian', level: 1 }] }).includes('Force-Sensitive'));
   assert.ok(!names({ classes: [{ name: 'Scout', level: 1 }, { name: 'Jedi Guardian', level: 1 }] }).includes('Force-Sensitive'));
   assert.ok(!names({ species: 'Ewok', classes: [{ name: 'Soldier', level: 1 }] }).includes('Weapon Group Proficiency (blaster rifles)'));
+});
+
+// ---------- 3. weapons and armor ----------
+
+const armed = (name, over = {}) => { const c = hero(over); c.weapons = [{ ...R.fillWeapon(name), attack: '', bonus: 0, prof: '' }]; return c; };
+const weapon = (c) => R.calculate(c).weapons[0];
+
+test('weapons: the list is complete and consistent', () => {
+  assert.equal(new Set(WEAPONS.map((x) => x.name)).size, WEAPONS.length);
+  for (const x of WEAPONS) {
+    assert.ok(x.group === 'exotic' || WEAPON_GROUPS.includes(x.group), x.name);
+    assert.equal(R.findWeapon({ name: x.name }), x);
+    assert.ok(x.size === '' || x.size in R.SIZES, x.name);
+  }
+  assert.equal(R.findWeapon({ name: 'double-bladed lightsaber' }).name, 'Lightsaber, double');
+  assert.equal(ARMOR.length, 11);
+});
+
+test('weapons: attack comes from the sheet, feats and proficiency', () => {
+  const c = armed('Blaster rifle', { classes: [{ name: 'Soldier', level: 6 }] });
+  c.abilities.dex.score = 16;
+  assert.equal(weapon(c).text, '+9/+4');
+  assert.equal(weapon(c).damage, '3d8');
+  c.feats = [feat('Weapon Focus', 'blaster rifle')];
+  c.weapons[0].bonus = 1;
+  assert.equal(weapon(c).attack, 11);
+  c.classes = [{ name: 'Noble', level: 1 }];
+  assert.equal(weapon(c).attack, 1);
+  c.weapons[0].prof = 'yes';
+  assert.equal(weapon(c).attack, 5);
+});
+
+test('weapons: Strength goes to melee damage, half again with two hands', () => {
+  const c = armed('Vibroblade', { classes: [{ name: 'Soldier', level: 1 }] });
+  c.abilities.str.score = 16;
+  assert.deepEqual([weapon(c).damage, weapon(c).text], ['2d6+3', '+4']);
+  c.weapons = [{ ...R.fillWeapon('Vibro-ax') }];
+  assert.equal(weapon(c).damage, '2d10+4');
+  c.weapons = [{ ...R.fillWeapon('Quarterstaff') }];
+  assert.equal(weapon(c).damage, '1d6+4/1d6+4');
+  c.weapons = [{ ...R.fillWeapon('Grenade, frag') }];
+  assert.equal(weapon(c).damage, '4d6+1');
+  c.abilities.str.score = 8;
+  c.weapons = [{ ...R.fillWeapon('Bow') }];
+  assert.equal(weapon(c).damage, '1d8\u22121');
+});
+
+test('weapons: finesse, lightsaber growth and martial arts', () => {
+  const c = armed('Lightsaber', { classes: [{ name: 'Jedi Guardian', level: 10 }], feats: [feat('Weapon Finesse', 'lightsaber')] });
+  c.abilities.dex.score = 18;
+  assert.deepEqual([weapon(c).attack, weapon(c).damage], [14, '4d8']);
+  c.weapons = [R.fillWeapon('Lightsaber, double')];
+  assert.equal(weapon(c).attack, 6);
+  c.weapons = [R.fillWeapon('Unarmed strike')];
+  c.feats = [feat('Martial Arts'), feat('Improved Martial Arts')];
+  assert.equal(weapon(c).damage, '2d4');
+});
+
+test('weapons: a row typed by hand is left alone', () => {
+  const c = hero(); c.weapons = [{ name: 'Family heirloom', attack: '+9', damage: '3d6' }];
+  assert.equal(weapon(c).text, '');
+  assert.equal(weapon(c).damage, '3d6');
+});
+
+test('armor: filling in from the book', () => {
+  const c = hero({ classes: [{ name: 'Soldier', level: 1 }] });
+  assert.deepEqual([R.fillArmor('Combat jumpsuit', c).proficient, R.fillArmor('Stormtrooper armor', c).proficient], [true, false]);
+  const small = hero({ size: 'Small', speed: 6 });
+  assert.deepEqual([R.fillArmor('Battle armor, padded', small).speed, R.fillArmor('Battle armor, padded', small).weight], ['4', 6.5]);
+  c.armor = [{ ...R.fillArmor('Battle armor, heavy', c), worn: true, proficient: true }];
+  assert.ok(R.calculate(c).notes.some((n) => n.includes('Armor Proficiency (heavy)')));
+  c.feats = [feat('Armor Proficiency', 'heavy')];
+  assert.ok(!R.calculate(c).notes.some((n) => n.includes('Armor Proficiency')));
 });

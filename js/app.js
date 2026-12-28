@@ -1,5 +1,5 @@
 import * as R from './rules.js';
-import { SPECIES_TRAITS, WEAPON_GROUPS } from './data.js';
+import { SPECIES_TRAITS, WEAPON_GROUPS, WEAPONS, ARMOR } from './data.js';
 import { connect, Conflict } from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -400,7 +400,7 @@ function identity() {
           const s = R.SPECIES[sheet.data.species];
           el.textContent = !s ? '' : s === 'none' ? 'No ability adjustments' : s.replace(/-/g, '\u2212');
         })),
-      labelled('Species adjustments', field('speciesInScores', { options: [[true, 'Already in my scores'], [false, 'Add them for me']], parse: (v) => v === 'true' })),
+      labelled('Species adjustments', field('speciesInScores', { options: [[true, 'Already in my scores'], [false, 'Add them for me']], parse: (v) => v === 'true' }), 'wide'),
       labelled('Size', field('size', { options: Object.keys(R.SIZES) })),
       ...['age', 'gender', 'height', 'weight', 'eyes', 'hair', 'skin'].map((k) => text(k, k[0].toUpperCase() + k.slice(1)))),
     live(h('p', { class: 'hint traits' }), (el) => {
@@ -489,17 +489,47 @@ function combat() {
       labelled('Max. Dex bonus', out((c) => (c.maxDex === Infinity ? 'No limit' : R.signed(c.maxDex))))));
 }
 
+const BLANK_WEAPON = { base: '', kind: '', name: '', attack: '', bonus: 0, prof: '', damage: '', critical: '', range: '', type: '', size: '', weight: '', special: '' };
+const BLANK_ARMOR = { base: '', name: '', type: '', maxDex: '', dr: '', penalty: '', speed: '', weight: '', special: '', worn: true, proficient: true };
+
 function equipment() {
+  const picker = (path, i, list, fill) => h('select', { 'aria-label': `Fill in from the book`, 'data-pick': `${path}.${i}`, onchange: (e) => {
+    if (!e.target.value) return;
+    Object.assign(at(`${path}.${i}`), fill(e.target.value, sheet.data));
+    drawSheet(); changed();
+  } }, h('option', { value: '' }, 'Pick from the book…'), list);
+  const groups = [...new Set(WEAPONS.map((x) => x.group))];
+  const weaponList = () => groups.map((g) => h('optgroup', { label: g[0].toUpperCase() + g.slice(1) },
+    WEAPONS.filter((x) => x.group === g).map((x) => h('option', { value: x.name }, `${x.name} (${x.damage || 'stun'})`))));
+  const armorList = () => ['Light', 'Medium', 'Heavy', 'Powered'].map((g) => h('optgroup', { label: g },
+    ARMOR.filter((x) => x.type === g).map((x) => h('option', { value: x.name }, x.name))));
   const box = (path, i, what, fields) => h('div', { class: 'item' }, removeButton(path, i, what),
-    fields.map(([k, label, type]) => labelled(label, field(`${path}.${i}.${k}`, { type }), k === 'name' || k === 'special' ? 'wide' : '')));
-  const weapon = [['name', 'Weapon'], ['attack', 'Attack bonus'], ['damage', 'Damage'], ['critical', 'Critical'], ['range', 'Range'], ['type', 'Type'], ['size', 'Size'], ['weight', 'Weight (kg)', 'number'], ['special', 'Special properties']];
-  const armor = [['name', 'Armor'], ['type', 'Type'], ['maxDex', 'Max. Dex', 'number'], ['dr', 'Damage reduction'], ['penalty', 'Check penalty', 'number'], ['speed', 'Speed'], ['weight', 'Weight (kg)', 'number'], ['special', 'Special properties'], ['worn', 'Worn', 'check'], ['proficient', 'Proficient', 'check']];
-  const blank = (f, more = {}) => () => ({ ...Object.fromEntries(f.map(([k]) => [k, ''])), ...more });
+    fields.map((f) => (Array.isArray(f) ? labelled(f[1], field(`${path}.${i}.${f[0]}`, { type: f[2], options: f[3] }), ['name', 'special'].includes(f[0]) ? 'wide' : '') : f)));
+  const line = (i, get, why, label) => live(h('output', { class: 'big', 'aria-label': `${label} ${i + 1}` }), (el, c) => {
+    const w = c.weapons[i];
+    if (!w) return;
+    el.textContent = get(w, sheet.data.weapons[i]) || '–';
+    el.title = why(w) || '';
+  });
+  const weapon = (i) => box('weapons', i, 'weapon', [
+    ['name', 'Weapon'], labelled('From the book', picker('weapons', i, weaponList(), R.fillWeapon), 'wide'),
+    labelled('Attack', line(i, (w, row) => row.attack || w.text, (w) => w.why, 'Weapon attack'), 'wide'),
+    labelled('Damage', line(i, (w) => w.damage, (w) => w.damageWhy, 'Weapon damage'), 'wide'),
+    ['kind', 'Used as', 'text', [['', 'Pick one'], ['melee', 'Melee'], ['ranged', 'Ranged'], ['thrown', 'Thrown']]],
+    ['bonus', 'Weapon bonus', 'number'], ['attack', 'Replace attack'],
+    ['prof', 'Proficient', 'text', [['', 'From feats'], ['yes', 'Yes'], ['no', 'No']]],
+    ['damage', 'Base damage'], ['critical', 'Critical'], ['range', 'Range'], ['type', 'Type'], ['size', 'Size'], ['weight', 'Weight (kg)', 'number'], ['special', 'Special properties'],
+    live(h('p', { class: 'warn' }), (el, c) => { const w = c.weapons[i]; el.textContent = w?.kind && !w.proficient ? 'Not proficient: −4 to attack.' : ''; el.hidden = !el.textContent; }),
+  ]);
+  const armor = (i) => box('armor', i, 'armor', [
+    ['name', 'Armor'], labelled('From the book', picker('armor', i, armorList(), R.fillArmor), 'wide'),
+    ['type', 'Type'], ['maxDex', 'Max. Dex', 'number'], ['dr', 'Damage reduction'], ['penalty', 'Check penalty', 'number'], ['speed', 'Speed'], ['weight', 'Weight (kg)', 'number'], ['special', 'Special properties'], ['worn', 'Worn', 'check'], ['proficient', 'Proficient', 'check']]);
   return panel('Weapons and armor', 'equipment',
-    ...sheet.data.weapons.map((_, i) => box('weapons', i, 'weapon', weapon)),
-    ...sheet.data.armor.map((_, i) => box('armor', i, 'armor', armor)),
-    addButton('weapons', blank(weapon), 'Add weapon'),
-    addButton('armor', blank(armor, { worn: true, proficient: true }), 'Add armor'));
+    sheet.data.weapons.map((_, i) => weapon(i)),
+    sheet.data.armor.map((_, i) => armor(i)),
+    h('datalist', { id: 'list-weapons' }, WEAPONS.map((x) => h('option', { value: x.name }))),
+    addButton('weapons', () => ({ ...BLANK_WEAPON }), 'Add weapon'),
+    addButton('armor', () => ({ ...BLANK_ARMOR }), 'Add armor'));
 }
 
 function skillTable(path, title, force) {
@@ -557,7 +587,7 @@ function feats(path, title, names) {
         const f = read();
         const gives = R.featBonuses(f);
         el.textContent = gives.length ? gives.map(([to, n]) => bonusText(to, n)).join(', ')
-          : f.name === 'Skill Emphasis' ? 'Type the skill in the detail box.' : '';
+          : DETAIL_LISTS[f.name] && !f.detail ? `Pick the ${DETAIL_LISTS[f.name] === 'list-skills' ? 'skill' : DETAIL_LISTS[f.name] === 'list-groups' ? 'group' : 'weapon'} in the detail box.` : '';
       }));
   });
   return panel(title, 'feats',
@@ -571,7 +601,7 @@ function feats(path, title, names) {
     ],
     rows, addButton(path, () => ({ name: '', detail: '' }), 'Add feat'));
 }
-const DETAIL_LISTS = { 'Skill Emphasis': 'list-skills', 'Weapon Group Proficiency': 'list-groups' };
+const DETAIL_LISTS = { 'Skill Emphasis': 'list-skills', 'Weapon Group Proficiency': 'list-groups', ...Object.fromEntries(['Exotic Weapon Proficiency', 'Weapon Focus', 'Weapon Finesse', 'Improved Critical'].map((n) => [n, 'list-weapons'])) };
 
 function gear() {
   return panel('Gear', 'gear',
