@@ -94,10 +94,14 @@ window.addEventListener('beforeunload', (e) => { if (isDirty()) e.preventDefault
 
 // ---------- top bar ----------
 
+// The sidebar starts right under the bar, whose height depends on the screen.
+new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${bar.offsetHeight}px`)).observe(bar);
+
 function drawBar() {
   const dirty = isDirty();
   const who = user && (user.displayName || user.email);
-  const parts = [h('div', { class: 'title' },
+  const parts = [sheet && h('button', { type: 'button', id: 'planner-button', 'aria-expanded': String(plannerOpen()), 'aria-controls': 'planner', title: 'Archetype and prestige class requirements', onclick: () => showPlanner(!plannerOpen()) }, '\u2630 Class planner'),
+  h('div', { class: 'title' },
     h('button', { class: 'brand', type: 'button', onclick: goHome }, 'D20 Character Record'),
     who && h('span', { id: 'who', title: user.email }, `Signed in as ${who}`))];
   if (sheet) {
@@ -121,7 +125,7 @@ function drawBar() {
     }
   }
   if (user) parts.push(h('button', { type: 'button', class: 'quiet', onclick: leave }, 'Sign out'));
-  bar.replaceChildren(...parts);
+  bar.replaceChildren(...parts.filter(Boolean));
 }
 
 async function okToLeave() {
@@ -604,6 +608,30 @@ function droid() {
   (el) => { el.hidden = !isDroid(sheet.data); });
 }
 
+// The sidebar at the left: choices about future levels that are not needed during play.
+const plannerOpen = () => layout.folded.planner === false;
+function showPlanner(open) {
+  fold('planner', !open);
+  $('#planner').hidden = !open;
+  drawBar();
+  (open ? $('#planner select') : $('#planner-button')).focus({ preventScroll: true });
+}
+function planner() {
+  return h('aside', { id: 'planner', 'aria-label': 'Class planner', hidden: !plannerOpen() },
+    h('h2', {}, 'Class planner'),
+    act('\u00d7', () => showPlanner(false), { class: 'x', 'aria-label': 'Close the class planner', title: 'Close' }),
+    archetype(), goal());
+}
+// What was picked there, in one line under the classes.
+function planLine() {
+  return live(act('', () => showPlanner(true), { class: 'plan', title: 'Open the class planner' }), (el, c) => {
+    const { archetype: a, goal: g } = sheet.data;
+    const missing = PRESTIGE[g] ? R.checkPrestige(sheet.data, c, g).filter((l) => l.ok === false).length : 0;
+    el.textContent = [a && `Archetype: ${a}.`, g && `Aiming for ${g}: ${missing ? `${missing} still missing` : 'nothing missing that the sheet can check'}.`].filter(Boolean).join(' ');
+    el.hidden = !el.textContent;
+  });
+}
+
 function classes() {
   const rows = sheet.data.classes.map((c, i) => {
     const p = `classes.${i}`;
@@ -649,7 +677,7 @@ function classes() {
     live(h('div', { class: 'notes', role: 'status' }), (el, c) => {
       const text = c.notes.join('\n');
       if (el.dataset.text !== text) { el.dataset.text = text; el.replaceChildren(...c.notes.map((n) => h('p', {}, n))); }
-    }), archetype(), goal());
+    }), planLine());
 }
 
 function abilities() {
@@ -1304,6 +1332,7 @@ function layoutLinks() {
       if (!(await ask('Put every section back?', h('p', {}, 'All sections return to their usual place and unfold. Nothing on the character changes.'), [['Cancel', null], ['Reset layout', 'ok', 'primary']]))) return;
       setLayout(newLayout());
       drawSheet();
+      drawBar();
     }));
 }
 
@@ -1312,6 +1341,7 @@ function drawSheet() {
   modules = {};
   calc = R.calculate(sheet.data);
   const y = scrollY;
+  const planY = $('#planner')?.scrollTop || 0;
   const usesForce = calc.forceLevel > 0 || sheet.data.forceFeats.length || sheet.data.feats.some((f) => f.name === 'Force-Sensitive')
     || sheet.data.forceSkills.some((s) => R.num(s.ranks) || R.num(s.misc));
   const force = live(h('details', { class: 'force', open: usesForce, 'data-print': usesForce ? '' : null }, h('summary', {}, 'Force skills and feats'), tradition(), forcePower(),
@@ -1326,12 +1356,14 @@ function drawSheet() {
   module('notes', panel('Notes', 'text', field('notes', { type: 'area', label: 'Notes', rows: 8 })));
   const zone = (name, cls = '') => h('div', { class: `col ${cls}`, 'data-zone': name });
   main.replaceChildren(h('fieldset', { class: 'sheet', disabled: !!sheet.viewing },
+    planner(),
     h('div', { class: 'columns top' }, zone('top1'), identity(), zone('top2')),
     module('droid', droid()),
     h('div', { class: 'columns' }, zone('left'), zone('right')),
     zone('across', 'across'),
     h('div', { class: 'columns' }, zone('left2'), zone('right2'))));
   arrange();
+  $('#planner').scrollTop = planY;
   scrollTo(0, y);
 }
 

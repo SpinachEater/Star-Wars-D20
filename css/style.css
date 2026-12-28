@@ -87,7 +87,7 @@ output[title]:not([title='']) { text-decoration: underline dotted; text-underlin
 .bad { color: var(--bad); font-weight: 600; }
 .budget { display: grid; grid-template-columns: 1fr 110px; gap: 0 .6rem; align-items: center; }
 .budget p { margin: 0; } .budget .due { margin: 0 0 .5rem; font-size: .85rem; } small.bad { color: var(--bad); display: block; } .feat { margin-bottom: .4rem; } .feat .row { margin-bottom: 0; }
-.goal { border-top: 1px solid var(--soft); margin-top: .8rem; padding-top: .6rem; } .goal ul { list-style: none; margin: .5rem 0 0; padding: 0; font-size: .9rem; }
+.goal { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .8rem; } .goal ul { list-style: none; margin: .5rem 0 0; padding: 0; font-size: .9rem; }
 .is-true span { color: #1d6b3a; } .is-false { font-weight: 600; } .is-false span { color: var(--bad); }
 #condition { margin: .6rem 0; } #condition.bad { font-weight: 400; } .damage { border-top: 1px solid var(--soft); padding-top: .6rem; } .damage .row { max-width: 340px; } .damage button { white-space: nowrap; }
 .fight { border-top: 1px solid var(--line); margin-top: .8rem; padding-top: .6rem; } .fight h3 { font-size: .95rem; margin: 0 0 .4rem; } .fight .inline { display: inline-block; margin: .5rem .8rem 0 0; } #round p { margin: .3rem 0 0; }
@@ -125,6 +125,13 @@ dialog::backdrop { background: rgb(22 33 43 / .6); }
 .portrait .blank { width: 100%; height: 150px; padding: .3rem; border-style: dashed; color: var(--muted); }
 img.large { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto; }
 
+/* the sidebar at the left */
+#planner { position: fixed; z-index: 4; left: 0; top: var(--bar, 52px); bottom: 0; width: 320px; max-width: 88vw; overflow: auto; padding: .8rem; background: var(--paper); border-right: 1px solid var(--line); box-shadow: 4px 0 12px #0002; }
+#planner > .x { position: absolute; top: .4rem; right: .4rem; width: 36px; height: 36px; display: grid; place-items: center; }
+#planner-button[aria-expanded=true] { background: var(--gold); border-color: var(--gold); }
+.plan { display: inline-block; margin-top: .6rem; font-size: .85rem; color: var(--accent); text-decoration: underline; }
+@media (min-width: 1200px) { body:has(#planner:not([hidden])) main { margin-left: max(320px, (100vw - 1240px) / 2); } }
+
 /* sections that fold and move */
 .module { position: relative; min-width: 0; } .module:has(> [hidden]) { display: none; }
 [role=button] { cursor: pointer; }
@@ -149,7 +156,7 @@ img.large { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto; }
   input, select, textarea { font-size: 16px; }
   #status { order: 9; width: 100%; }
   #bar { padding: .4rem .5rem; gap: .3rem; }
-  #bar .title { width: 100%; } #bar .title:not(:has(~ #status)) { width: auto; } #bar .brand { text-align: left; min-height: 0; padding: 0; }
+  #bar .title { width: 100%; margin: 0; } #bar .title:not(:has(~ #status)) { width: auto; } #bar .title:has(~ #status) { width: calc(100% - 150px); } #planner-button { white-space: nowrap; } #bar .brand { text-align: left; min-height: 0; padding: 0; }
   #bar button:not(.brand) { padding: .3rem .6rem; }
   .skills td:nth-child(8), .skills thead th:nth-child(8) { position: sticky; right: 0; background: var(--paper); box-shadow: -6px 0 6px -6px #0004; }
   .columns.top { grid-template-columns: minmax(0, 1fr); } .identity { order: -1; display: grid; grid-template-columns: 96px 1fr; gap: 0 .8rem; text-align: left; } .identity input { text-align: left; } .identity .hint { grid-column: auto; }
@@ -171,7 +178,7 @@ img.large { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto; }
 @media print {
   @page { margin: 10mm; }
   body, main { background: none; font-size: 10px; padding: 0; }
-  #bar, #toast, .damage, .fight, .tradition .hint, .goal, .archetype, .class-abilities details, .budget .hint, .notice, .add, .x, .stepper button, .hint, .force:not([open]) { display: none !important; }
+  #bar, #toast, #planner, .damage, .fight, .tradition .hint, .class-abilities details, .budget .hint, .notice, .add, .x, .stepper button, .hint, .force:not([open]) { display: none !important; }
   .portrait.empty, .grip, .layout-links, .fold::before { display: none !important; } .columns.top { grid-template-columns: 3fr 1fr 3fr; } .identity { order: 0; display: block; text-align: center; } .identity input { text-align: center; } .identity .portrait { margin-bottom: .3rem; }
   .fold { margin: 0; padding: 0; }
   .columns { grid-template-columns: 1fr 1fr; }
