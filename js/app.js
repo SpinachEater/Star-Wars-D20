@@ -160,7 +160,8 @@ async function showList() {
       h('button', { type: 'button', class: 'quiet', onclick: () => setArchived(s.id, !s.archived) }, s.archived ? 'Unarchive' : 'Archive'))))
       : h('p', {}, 'No characters yet. Create one, or load a downloaded sheet.'),
     h('div', { class: 'actions' },
-      h('button', { type: 'button', class: 'primary', onclick: createNew }, 'New character'),
+      h('button', { type: 'button', class: 'primary', onclick: createGuided }, 'Create step by step'),
+      h('button', { type: 'button', onclick: createNew }, 'Blank sheet'),
       h('button', { type: 'button', onclick: () => file.click() }, 'Load from file'), file,
       all.some((s) => s.archived) && h('button', { type: 'button', class: 'quiet', onclick: () => { showArchived = !showArchived; showList(); } }, showArchived ? 'Hide archived' : 'Show archived')),
   ));
@@ -173,6 +174,13 @@ function begin(rec) {
   scrollTo(0, 0);
 }
 const createNew = () => begin({ id: crypto.randomUUID(), version: 0, data: R.newCharacter() });
+
+async function createGuided() {
+  const data = await guides.create();
+  if (!data) return;
+  begin({ id: crypto.randomUUID(), version: 0, data });
+  toast('Sheet created. Save to keep it.');
+}
 
 async function upload(f) {
   if (!f) return;

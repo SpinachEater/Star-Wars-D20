@@ -1,7 +1,7 @@
 // Step-by-step dialogs. They work on a copy and hand back a finished sheet, or null when cancelled.
 import * as R from './rules.js';
 import * as L from './levels.js';
-import { PRESTIGE } from './data.js';
+import { PRESTIGE, STANDARD_SCORES, SCORE_COST, SCORE_POINTS, START_CREDITS, SPECIES_TRAITS } from './data.js';
 
 export const roll = (sides) => 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % sides);
 
@@ -30,10 +30,14 @@ export function makeGuides({ h, ask }) {
           h('output', {}, String(have)),
           h('button', { type: 'button', 'aria-label': `${name} plus`, disabled: spent >= points || have + price.step > price.max, onclick: bump(1) }, '+'));
       };
+      const top = el.querySelector('.scrolling')?.scrollTop || 0;
+      const focus = el.contains(document.activeElement) && document.activeElement.getAttribute('aria-label');
       el.replaceChildren(
         h('p', {}, h('b', { id: 'points-left' }, `${points - spent} of ${points} points left`)),
         h('label', { class: 'inline' }, h('input', { type: 'checkbox', checked: filter === 'all', onchange: (e) => { filter = e.target.checked ? 'all' : 'class'; paint(); } }), ' Show cross-class skills (half a rank per point)'),
         h('div', { class: 'scrolling two' }, ['skills', 'forceSkills'].flatMap((path) => c[path].map((s, i) => row(path, s, i))).filter(Boolean)));
+      el.querySelector('.scrolling').scrollTop = top;
+      if (focus) [...el.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === focus)?.focus({ preventScroll: true });
     };
     return { el, paint };
   }
@@ -41,7 +45,7 @@ export function makeGuides({ h, ask }) {
   // One line per feat due. chosen is an array of {name, detail}, changed in place.
   function featPicker(refresh) {
     const el = h('div', {});
-    let key = '';
+    let key = null;
     const paint = (due, chosen, problems) => {
       const now = due.map((d) => d.kind + d.from).join('|');
       if (now !== key) {
@@ -134,5 +138,97 @@ export function makeGuides({ h, ask }) {
     return { data: L.levelUp(c, { ...choice, feats: finished(choice.feats) }), level: plan.level };
   }
 
-  return { levelUp, spender, featPicker, newFeatProblems, finished, step };
+  async function create() {
+    const keys = R.ABILITIES.map(([k]) => k);
+    const choice = { name: '', species: 'Human', className: 'Fringer', scores: Object.fromEntries(keys.map((k, i) => [k, STANDARD_SCORES[i]])), feats: [], added: {}, credits: '' };
+    let method = 'standard';
+    const clear = () => { for (const k of Object.keys(choice.added)) delete choice.added[k]; };
+    const pickFrom = (label, names, key) => h('select', { 'aria-label': label, onchange: (e) => { choice[key] = e.target.value; clear(); if (key === 'className') { choice.credits = ''; money.value = ''; } refresh(); } },
+      names.map((n) => h('option', { value: n, selected: n === choice[key] }, n)));
+    const traits = h('p', { class: 'hint' });
+    const classText = h('p', { class: 'hint' });
+    const scoreBox = h('div', {});
+    const scoreText = h('p', { class: 'hint', id: 'score-text' });
+    const money = h('input', { type: 'number', min: 0, 'aria-label': 'Starting credits', oninput: (e) => { choice.credits = e.target.value; } });
+    const moneyText = h('span', {});
+    const result = h('p', { id: 'result' });
+    const feats = featPicker(refresh);
+    const base = () => { const c = L.startCharacter(choice); finished(choice.feats).forEach((f) => L.addFeat(c, f)); return c; };
+    const skills = spender(() => {
+      const c = base();
+      return { c, className: choice.className, points: R.levelPoints(c.classes[0], R.abilityMod(R.calculate(c).ability.int.base), c.species, true) };
+    }, choice.added, refresh);
+    const rollScores = () => {
+      const pool = keys.map(() => { const d = [roll(6), roll(6), roll(6), roll(6)].sort((a, b) => b - a); return d[0] + d[1] + d[2]; }).sort((a, b) => b - a);
+      keys.forEach((k, i) => { choice.scores[k] = pool[i]; });
+    };
+    const useMethod = (m) => {
+      method = m;
+      if (m === 'standard') keys.forEach((k, i) => { choice.scores[k] = STANDARD_SCORES[i]; });
+      if (m === 'roll') rollScores();
+      if (m === 'points') keys.forEach((k) => { choice.scores[k] = 8; });
+      drawScores();
+      refresh();
+    };
+    // With a fixed set of numbers, picking one swaps it with the ability that had it.
+    function drawScores() {
+      const fixed = method === 'standard' || method === 'roll';
+      const pool = keys.map((k) => choice.scores[k]).sort((a, b) => b - a);
+      const values = method === 'points' ? Object.keys(SCORE_COST).map(Number) : [...new Set(pool)];
+      scoreBox.replaceChildren(h('div', { class: 'grid' }, R.ABILITIES.map(([k, name]) => h('label', { class: 'f' }, h('span', {}, name),
+        method === 'own'
+          ? h('input', { type: 'number', min: 3, 'aria-label': `${name} score`, value: choice.scores[k], oninput: (e) => { choice.scores[k] = R.num(e.target.value); refresh(); } })
+          : h('select', { 'aria-label': `${name} score`, onchange: (e) => {
+            const v = Number(e.target.value);
+            if (fixed) { const other = keys.find((o) => o !== k && choice.scores[o] === v); if (other) choice.scores[other] = choice.scores[k]; }
+            choice.scores[k] = v;
+            drawScores(); refresh();
+          } }, values.map((v) => h('option', { value: String(v), selected: v === choice.scores[k] }, method === 'points' ? `${v} (${SCORE_COST[v]})` : String(v)))),
+        h('small', { 'data-final': k })))), method === 'roll' && h('button', { type: 'button', onclick: () => useMethod('roll') }, 'Roll again'));
+    }
+    function refresh() {
+      const c = base();
+      const out = R.calculate(c);
+      const t = SPECIES_TRAITS[choice.species];
+      const adjust = R.SPECIES[choice.species];
+      const names = { fort: 'Fortitude', ref: 'Reflex', will: 'Will', init: 'Initiative', defense: 'Defense' };
+      traits.textContent = [adjust === 'none' ? '' : `${adjust.replace(/-/g, '\u2212')}.`, t.bonuses.length ? `${t.bonuses.map(([to, n]) => `${R.signed(n)} ${names[to] || to.replace(/:(.*)/, ' ($1)')}`).join(', ')}.` : '',
+        t.feats.length ? `Bonus feats: ${t.feats.join(', ')}.` : '', ...t.notes].join(' ').trim();
+      classText.textContent = `Vitality die d${L.dieSize(c.classes[0])}. Comes with: ${out.granted.filter((f) => f.from === choice.className).map(R.featText).join(', ') || 'no feats'}.`;
+      for (const k of keys) scoreBox.querySelector(`[data-final="${k}"]`).textContent = `${out.ability[k].adjust ? `with species ${out.ability[k].base}, ` : ''}${R.signed(out.ability[k].baseMod)}`;
+      const cost = L.scoreCost(choice.scores);
+      const list = Object.values(choice.scores);
+      scoreText.textContent = method === 'points' ? `${SCORE_POINTS - cost} of ${SCORE_POINTS} points left.` : method === 'roll' ? (L.mayReroll(list) ? 'These are low enough that the rules let you roll again.' : 'High enough that the rules expect you to keep them.') : '';
+      scoreText.classList.toggle('bad', method === 'points' && cost > SCORE_POINTS);
+      const bare = L.startCharacter(choice);
+      feats.paint(out.due, choice.feats, []);
+      feats.paint(out.due, choice.feats, newFeatProblems(bare, choice.feats));
+      skills.paint();
+      const [sides, times] = START_CREDITS[choice.className];
+      moneyText.textContent = `1d${sides} × ${times.toLocaleString()}`;
+      const done = L.createCharacter({ ...choice, feats: finished(choice.feats) });
+      const final = R.calculate(done);
+      result.textContent = `Vitality ${final.vitality}, wounds ${final.wounds}, Defense ${final.defense}, Force Points ${done.forcePoints}.`;
+      const ok = dialog.querySelector('.actions .primary');
+      if (ok) ok.disabled = method === 'points' && cost > SCORE_POINTS;
+    }
+    drawScores();
+    refresh();
+    const answer = ask('New character', [
+      step('Name', h('input', { 'aria-label': 'New character name', oninput: (e) => { choice.name = e.target.value; } })),
+      step('Species', pickFrom('New character species', Object.keys(R.SPECIES), 'species'), traits),
+      step('Class', pickFrom('New character class', Object.keys(R.CLASSES), 'className'), classText),
+      step('Ability scores', h('select', { 'aria-label': 'Score method', onchange: (e) => useMethod(e.target.value) },
+        [['standard', 'Standard package: 15, 14, 13, 12, 10, 8'], ['roll', 'Roll 4d6, drop the lowest'], ['points', 'Planned: spend 25 points'], ['own', 'Type my own']].map(([v, t]) => h('option', { value: v }, t))), scoreBox, scoreText),
+      step('Feats', feats.el),
+      step('Skill points', skills.el),
+      step('Starting credits', h('div', { class: 'row' }, moneyText, money, h('button', { type: 'button', 'aria-label': 'Roll credits', onclick: () => { const [sides, times] = START_CREDITS[choice.className]; money.value = roll(sides) * times; choice.credits = money.value; } }, 'Roll'))),
+      step('Result', result)],
+    [['Cancel', null], ['Create the sheet', 'ok', 'primary']], 'wide');
+    refresh();
+    if (!(await answer)) return null;
+    return L.createCharacter({ ...choice, feats: finished(choice.feats) });
+  }
+
+  return { levelUp, create };
 }

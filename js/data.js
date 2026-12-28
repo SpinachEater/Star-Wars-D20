@@ -365,3 +365,14 @@ export const FEAT_NEEDS = {
 };
 export const KNIGHT_FEATS = ['Burst of Speed', 'Knight Speed', 'Dissipate Energy', 'Lightsaber Defense', 'Knight Defense', 'Force Mastery', 'Force Mind', 'Knight Mind', 'Weapon Focus (lightsaber)'];
 export const TRAINING_FEATS = ['Alter', 'Control', 'Sense'];
+
+// ---------- creating a character (chapters one and three) ----------
+
+export const STANDARD_SCORES = [15, 14, 13, 12, 10, 8];
+export const SCORE_COST = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 6, 15: 8, 16: 10, 17: 13, 18: 16 };
+export const SCORE_POINTS = 25;
+// Starting credits: [sides of the die, multiplier]
+export const START_CREDITS = {
+  Fringer: [4, 500], Noble: [4, 1000], Scoundrel: [6, 500], Scout: [6, 500], Soldier: [6, 500], 'Tech Specialist': [6, 500],
+  'Force Adept': [4, 500], 'Jedi Consular': [4, 250], 'Jedi Guardian': [4, 250],
+};

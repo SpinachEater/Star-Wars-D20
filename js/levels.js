@@ -1,6 +1,6 @@
 // Gaining a level, worked out on a copy of the sheet. No DOM in here.
 import * as R from './rules.js';
-import { KNIGHT_FEATS, TRAINING_FEATS, JEDI_CLASSES } from './data.js';
+import { KNIGHT_FEATS, TRAINING_FEATS, JEDI_CLASSES, SPECIES_TRAITS, SCORE_COST } from './data.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 export const dieSize = (row) => Number((R.findClass(row)?.die || 'd8').slice(1));
@@ -99,7 +99,41 @@ export function levelUp(c, choice) {
   next.vitality.current = R.num(next.vitality.current) + gained + after.bonus.vitality.total - before.bonus.vitality.total;
   next.wounds.current = R.num(next.wounds.current) + after.wounds - before.wounds;
   const sensitive = after.feats.some((f) => f.name === 'Force-Sensitive');
-  const points = R.num(next.forcePoints) + 1;
+  const newly = sensitive && !before.feats.some((f) => f.name === 'Force-Sensitive');
+  const points = R.num(next.forcePoints) + 1 + (newly ? 1 : 0); // the feat itself brings one
   next.forcePoints = sensitive ? points : Math.max(R.num(next.forcePoints), Math.min(5, points));
   return next;
+}
+
+// ---------- a new character ----------
+
+export const scoreCost = (scores) => Object.values(scores).reduce((t, v) => t + (SCORE_COST[v] ?? NaN), 0);
+// The book allows a complete reroll when the modifiers add up to 0 or less, or nothing is above 13.
+export const mayReroll = (scores) => scores.reduce((t, v) => t + R.abilityMod(v), 0) <= 0 || Math.max(...scores) <= 13;
+
+// choice: {name, species, className, scores, feats, added, credits}. Scores are before species adjustments.
+export function startCharacter(choice) {
+  const c = R.newCharacter(choice.name || '');
+  const traits = SPECIES_TRAITS[choice.species];
+  c.species = choice.species;
+  c.speciesInScores = false;
+  c.size = traits.size;
+  c.speed = traits.speed;
+  c.languages = traits.languages.map(([name, literate]) => ({ name, literate }));
+  c.classes = [{ name: choice.className, level: 1 }];
+  for (const [k, v] of Object.entries(choice.scores)) c.abilities[k].score = v;
+  return c;
+}
+export function createCharacter(choice) {
+  const c = startCharacter(choice);
+  for (const f of choice.feats || []) addFeat(c, f);
+  spendPoints(c, choice.added || {}, choice.className);
+  if (choice.className.startsWith('Jedi')) c.weapons.push({ attack: '', bonus: 0, prof: '', ...R.fillWeapon('Lightsaber') });
+  c.credits = R.num(choice.credits);
+  c.vitality.max = Math.max(1, dieSize(c.classes[0]) + R.abilityMod(R.calculate(c).ability.con.base));
+  const out = R.calculate(c);
+  c.vitality.current = out.vitality;
+  c.wounds.current = out.wounds;
+  c.forcePoints = 1 + (out.feats.some((f) => f.name === 'Force-Sensitive') ? 1 : 0);
+  return c;
 }

@@ -491,3 +491,32 @@ test('level up: new classes, warnings and Force limits', () => {
   assert.equal(up.forceSkills[i].ranks, 2);
   assert.equal(L.levelUp(j, { className: 'Jedi Guardian', roll: 3, added: { [`forceSkills.${i}`]: 2 } }).forceSkills[i].ranks, 0);
 });
+
+// ---------- 10. new character ----------
+
+test('new character: the sheet follows the choices', () => {
+  const c = L.createCharacter({ name: 'Bo', species: 'Bothan', className: 'Jedi Guardian', scores: { str: 14, dex: 15, con: 13, int: 12, wis: 10, cha: 8 }, feats: [feat('Toughness'), feat('Control')], added: {}, credits: 500 });
+  const out = R.calculate(c);
+  assert.deepEqual([out.ability.dex.score, out.ability.con.score], [17, 11]);
+  assert.deepEqual([out.vitality, c.vitality.current, out.wounds, c.wounds.current, c.forcePoints, c.credits], [10, 10, 14, 14, 2, 500]);
+  assert.deepEqual([c.weapons[0].name, c.forceFeats[0].name, c.speed, c.size], ['Lightsaber', 'Control', 10, 'Medium']);
+  assert.deepEqual(c.languages.map((l) => l.name), ['Bothese', 'Basic']);
+  assert.deepEqual(R.normalize(c), c);
+});
+
+test('new character: every species and class combination opens without problems', () => {
+  const scores = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 };
+  for (const species of Object.keys(R.SPECIES)) for (const className of Object.keys(R.CLASSES)) {
+    const c = L.createCharacter({ name: 'x', species, className, scores });
+    const out = R.calculate(c);
+    assert.deepEqual(out.notes, [], `${species} ${className}`);
+    assert.ok(out.due.length >= 1 && out.points.left > 0 && c.vitality.current === out.vitality);
+  }
+});
+
+test('new character: planned scores and the reroll rule', () => {
+  assert.equal(L.scoreCost({ a: 15, b: 14, c: 13, d: 12, e: 10, f: 8 }), 25);
+  assert.equal(L.mayReroll([13, 13, 13, 13, 13, 13]), true);
+  assert.equal(L.mayReroll([14, 8, 8, 8, 10, 10]), true);
+  assert.equal(L.mayReroll([14, 12, 10, 10, 10, 10]), false);
+});
