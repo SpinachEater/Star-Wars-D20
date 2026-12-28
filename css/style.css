@@ -90,6 +90,8 @@ output[title]:not([title='']) { text-decoration: underline dotted; text-underlin
 .budget p { margin: 0; } .budget .due { margin: 0 0 .5rem; font-size: .85rem; } small.bad { color: var(--bad); display: block; } .feat { margin-bottom: .4rem; } .feat .row { margin-bottom: 0; }
 .goal { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .8rem; } .goal ul { list-style: none; margin: .5rem 0 0; padding: 0; font-size: .9rem; }
 .is-true span { color: #1d6b3a; } .is-false { font-weight: 600; } .is-false span { color: var(--bad); }
+.panel .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
 /* vitality on top, wounds below */
 .panel .grid.vitals { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
 input.big { font-weight: 700; font-size: 1.1rem; }

@@ -668,18 +668,20 @@ function classes() {
     h('div', { class: 'scroll' }, h('table', {}, th('Class', 'Level', 'Attack', 'Fort', 'Ref', 'Will', 'Defense', 'Rep.', ''), h('tbody', {}, rows))),
     addButton('classes', () => ({ name: Object.keys(R.CLASSES).find((n) => !sheet.data.classes.some((c) => c.name === n)) || 'Fringer', level: 1 }), 'Add class'),
     h('button', { type: 'button', class: 'add', onclick: levelUp }, 'Level up…'),
-    h('div', { class: 'grid' },
+    h('div', { class: 'grid three' },
       labelled('Character level', out((c) => c.level, 'big')),
       labelled('Experience points', number('xp')),
       labelled('Next level at', out((c) => (c.nextXp ? c.nextXp.toLocaleString() : 'Top level'))),
-      labelled('Force points', stepper('forcePoints', 'Force points')),
       labelled('Dark side points', stepper('darkSidePoints', 'Dark side points')),
       h('label', { class: 'f' }, h('span', {}, 'Dark side'), live(h('output', { id: 'dark' }), (el, c) => {
         el.textContent = { '': 'Untouched', tainted: 'Tainted', dark: 'Dark' }[c.darkSide];
         el.title = `Tainted from ${c.darkAt.tainted} points, dark from ${c.darkAt.dark}.`;
         el.className = c.darkSide ? 'bad' : '';
-      }), h('small', {}, 'Fell in a Wisdom check'), field('turnedDark', { type: 'check' })),
-      h('label', { class: 'f' }, h('span', {}, 'Reputation'), withWhy((c) => R.signed(c.rep), (c) => c.bonus.rep.why), h('small', {}, 'Misc.'), number('reputationMisc'))),
+      })),
+      labelled('Fell in a Wisdom check', field('turnedDark', { type: 'check' })),
+      labelled('Force points', stepper('forcePoints', 'Force points')),
+      h('label', { class: 'f' }, h('span', {}, 'Reputation'), withWhy((c) => R.signed(c.rep), (c) => c.bonus.rep.why, 'Reputation')),
+      labelled('Extra Reputation (misc.)', number('reputationMisc', 'Extra Reputation from other sources', { title: 'Added to Reputation: anything your classes, species and feats do not already give, such as a reward from your GM.' }))),
     live(h('div', { class: 'notes', role: 'status' }), (el, c) => {
       const text = c.notes.join('\n');
       if (el.dataset.text !== text) { el.dataset.text = text; el.replaceChildren(...c.notes.map((n) => h('p', {}, n))); }
