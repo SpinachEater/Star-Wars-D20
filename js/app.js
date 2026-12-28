@@ -1,5 +1,5 @@
 import * as R from './rules.js';
-import { SPECIES_TRAITS } from './data.js';
+import { SPECIES_TRAITS, WEAPON_GROUPS } from './data.js';
 import { connect, Conflict } from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -332,6 +332,9 @@ const auto = (get) => live(h('output', { 'aria-label': 'Automatic bonus' }), (el
   el.title = b.why || '';
 });
 
+// A big total that shows on hover what the automatic part of it is.
+const withWhy = (get, why, label) => live(h('output', { class: 'big', 'aria-label': label }), (el, c) => { el.textContent = get(c); el.title = why(c) || ''; });
+
 const panel = (title, cls, ...kids) => h('section', { class: `panel ${cls}` }, h('h2', {}, title), ...kids);
 const th = (...names) => h('thead', {}, h('tr', {}, names.map((n) => h('th', { scope: 'col' }, n))));
 const sum = (total, ...parts) => h('div', { class: 'sum' }, total, h('span', { class: 'eq' }, '='), ...parts);
@@ -369,18 +372,19 @@ function applySpecies(name) {
   }
 }
 
-const BONUS_NAMES = { fort: 'Fortitude', ref: 'Reflex', will: 'Will', init: 'Initiative', defense: 'Defense' };
+const BONUS_NAMES = { fort: 'Fortitude', ref: 'Reflex', will: 'Will', init: 'Initiative', defense: 'Defense', rep: 'Reputation', vitality: 'vitality', wounds: 'wounds' };
+const bonusText = (to, amount) => `${R.signed(amount)} ${BONUS_NAMES[to] || to.replace(/:(.*)/, ' ($1)')}`;
 function autoSwitch() {
   const on = sheet.data.auto;
   const set = (v) => { put('auto', v); drawSheet(); changed(); };
   return h('div', { class: on ? 'hint' : 'notice' },
-    on ? 'Species bonuses are added to the totals for you. ' : 'Species bonuses are not added to this sheet yet. ',
+    on ? 'Species and feat bonuses are added to the totals for you. ' : 'Species and feat bonuses are not added to this sheet yet. ',
     h('button', { type: 'button', class: on ? 'quiet' : '', onclick: async () => {
       if (on) { set(false); return; }
       const list = R.calculate({ ...sheet.data, auto: true }).bonuses;
       const a = await ask('Turn on automatic bonuses?', [
         h('p', {}, list.length ? 'These will be added. If you already typed any of them into a Misc. box, clear that box so it does not count twice.' : 'Nothing on this sheet gives a bonus yet. New ones will be added as you pick them.'),
-        h('ul', { class: 'scrolling' }, list.map((b) => h('li', {}, `${R.signed(b.amount)} ${BONUS_NAMES[b.to] || b.to.replace(':', ', ')} (${b.from})`)))],
+        h('ul', { class: 'scrolling' }, list.map((b) => h('li', {}, `${bonusText(b.to, b.amount)}, from ${b.from}`)))],
       [['Cancel', null], ['Turn on', 'ok', 'primary']]);
       if (a) set(true);
     } }, on ? 'Turn off' : 'Turn on automatic bonuses'));
@@ -442,7 +446,7 @@ function classes() {
       labelled('Next level at', out((c) => (c.nextXp ? c.nextXp.toLocaleString() : 'Top level'))),
       labelled('Force points', stepper('forcePoints', 'Force points')),
       labelled('Dark side points', stepper('darkSidePoints', 'Dark side points')),
-      h('label', { class: 'f' }, h('span', {}, 'Reputation'), out((c) => R.signed(c.rep), 'big'), h('small', {}, 'Misc.'), number('reputationMisc'))),
+      h('label', { class: 'f' }, h('span', {}, 'Reputation'), withWhy((c) => R.signed(c.rep), (c) => c.bonus.rep.why), h('small', {}, 'Misc.'), number('reputationMisc'))),
     live(h('div', { class: 'notes', role: 'status' }), (el, c) => {
       const text = c.notes.join('\n');
       if (el.dataset.text !== text) { el.dataset.text = text; el.replaceChildren(...c.notes.map((n) => h('p', {}, n))); }
@@ -462,9 +466,9 @@ function abilities() {
 function health() {
   return panel('Vitality and wounds', 'health', h('div', { class: 'grid' },
     labelled('Vitality now', stepper('vitality.current', 'Vitality now')),
-    labelled('Vitality total', number('vitality.max')),
+    h('label', { class: 'f' }, h('span', {}, 'Vitality total'), withWhy((c) => c.vitality, (c) => c.bonus.vitality.why), h('small', {}, 'Dice and Constitution'), number('vitality.max', 'Vitality from dice and Constitution')),
     labelled('Wounds now', stepper('wounds.current', 'Wounds now')),
-    h('label', { class: 'f' }, h('span', {}, 'Wounds total'), out((c) => c.wounds, 'big'), h('small', {}, 'Constitution + misc.'), number('wounds.misc')),
+    h('label', { class: 'f' }, h('span', {}, 'Wounds total'), withWhy((c) => c.wounds, (c) => c.bonus.wounds.why), h('small', {}, 'Constitution + misc.'), number('wounds.misc')),
     labelled('Vitality die', out(() => sheet.data.classes.map((c) => R.CLASSES[c.custom ? '' : c.name]?.die).filter(Boolean).join(', ') || 'See class'))));
 }
 
@@ -541,13 +545,33 @@ function skillTable(path, title, force) {
 }
 
 function feats(path, title, names) {
+  const rows = sheet.data[path].map((_, i) => {
+    const p = `${path}.${i}`;
+    const read = () => R.readFeat(sheet.data[path][i] || {});
+    return h('div', { class: 'feat' },
+      h('div', { class: 'row' },
+        field(`${p}.name`, { label: 'Feat', placeholder: 'Feat', list: `list-${path}` }),
+        live(field(`${p}.detail`, { label: 'Detail', placeholder: 'Detail, e.g. blaster pistols' }), (el) => el.setAttribute('list', DETAIL_LISTS[read().name] || '')),
+        removeButton(path, i, 'feat')),
+      live(h('small', {}), (el) => {
+        const f = read();
+        const gives = R.featBonuses(f);
+        el.textContent = gives.length ? gives.map(([to, n]) => bonusText(to, n)).join(', ')
+          : f.name === 'Skill Emphasis' ? 'Type the skill in the detail box.' : '';
+      }));
+  });
   return panel(title, 'feats',
     h('datalist', { id: `list-${path}` }, names.map((n) => h('option', { value: n }))),
-    sheet.data[path].map((_, i) => h('div', { class: 'row' },
-      field(`${path}.${i}.name`, { label: 'Feat', placeholder: 'Feat', list: `list-${path}` }),
-      field(`${path}.${i}.detail`, { label: 'Detail', placeholder: 'Detail, e.g. blaster pistols' }), removeButton(path, i, 'feat'))),
-    addButton(path, () => ({ name: '', detail: '' }), 'Add feat'));
+    path === 'feats' && [
+      h('datalist', { id: 'list-skills' }, [...R.SKILLS, ...R.FORCE_SKILLS].map((s) => h('option', { value: s.name }))),
+      h('datalist', { id: 'list-groups' }, WEAPON_GROUPS.map((n) => h('option', { value: n }))),
+      live(h('p', { class: 'hint', id: 'granted' }), (el, c) => {
+        el.textContent = c.granted.length ? `Already yours from species and class: ${c.granted.map(R.featText).join(', ')}.` : '';
+      }),
+    ],
+    rows, addButton(path, () => ({ name: '', detail: '' }), 'Add feat'));
 }
+const DETAIL_LISTS = { 'Skill Emphasis': 'list-skills', 'Weapon Group Proficiency': 'list-groups' };
 
 function gear() {
   return panel('Gear', 'gear',

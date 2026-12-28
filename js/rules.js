@@ -1,7 +1,7 @@
 // Game data and calculations. No DOM and no storage in here, so it can be tested on its own.
 // Numbers follow the 2002 Revised Core Rulebook; table numbers are noted beside each block.
 
-import { SPECIES_TRAITS } from './data.js';
+import { SPECIES_TRAITS, FEAT_BONUSES, REPEATABLE, CLASS_FEATS } from './data.js';
 
 export const ABILITIES = [
   ['str', 'Strength'], ['dex', 'Dexterity'], ['con', 'Constitution'],
@@ -201,6 +201,59 @@ export function speciesAdjustments(name) {
   return res;
 }
 
+// ---------- feats ----------
+
+const featInfo = new Map([...FEATS, ...FORCE_FEATS].map((n) => [n.toLowerCase(), n]));
+// Reads a feat as typed: "weapon focus (blaster pistol)" is Weapon Focus with a detail.
+export function readFeat(row) {
+  const text = String((typeof row === 'string' ? row : row.name) || '').trim();
+  const detail = String(row.detail || '').trim();
+  if (featInfo.has(text.toLowerCase())) return { name: featInfo.get(text.toLowerCase()), detail };
+  const [, name, inner] = text.match(/^(.*?)\s*\((.*)\)$/) || [];
+  if (name && featInfo.has(name.toLowerCase())) return { name: featInfo.get(name.toLowerCase()), detail: inner };
+  return { name: text, detail };
+}
+export const featText = (f) => (f.detail ? `${f.name} (${f.detail})` : f.name);
+export const sameFeat = (a, b) => featText(a).toLowerCase() === featText(b).toLowerCase();
+
+// Feats that come with the species or class, without spending a choice.
+export function grantedFeats(c) {
+  const traits = SPECIES_TRAITS[c.species];
+  const res = [];
+  const give = (text, from) => {
+    const f = readFeat(text);
+    if (!res.some((o) => sameFeat(o, f))) res.push({ ...f, from });
+  };
+  for (const f of traits?.feats || []) give(f, c.species);
+  c.classes.filter((r) => num(r.level) > 0 && !r.custom).forEach((r, i) => {
+    for (const f of CLASS_FEATS[r.name] || []) {
+      if (traits?.replacesWeaponFeats && f.startsWith('Weapon Group')) continue;
+      if (i > 0 && f === 'Force-Sensitive') continue; // not free when multiclassing
+      give(f, r.name);
+    }
+  });
+  return res;
+}
+// Chosen feats first, then the ones that come for free and are not listed already.
+export function allFeats(c) {
+  const chosen = [...c.feats, ...c.forceFeats].map(readFeat).filter((f) => f.name);
+  return [...chosen, ...grantedFeats(c).filter((g) => !chosen.some((f) => sameFeat(f, g)))];
+}
+// "Knowledge (tactics)" becomes the target "Knowledge:tactics"
+export function skillTarget(text) {
+  const [, name, spec] = String(text || '').trim().match(/^([^(]*?)\s*(?:\((.*)\))?$/) || [];
+  const known = [...SKILLS, ...FORCE_SKILLS].find((s) => s.name.toLowerCase() === name?.toLowerCase());
+  return known ? known.name + (spec ? `:${spec.toLowerCase()}` : '') : null;
+}
+// What a feat adds, as [target, amount, type]
+export function featBonuses(f) {
+  if (f.name === 'Skill Emphasis') {
+    const to = skillTarget(f.detail);
+    return to ? [[to, 3, 'competence']] : [];
+  }
+  return FEAT_BONUSES[f.name] || [];
+}
+
 // ---------- automatic bonuses ----------
 
 // Bonuses of the same type do not add up, except these. Untyped ones always add up.
@@ -239,8 +292,19 @@ export function calculate(c) {
 
   const book = bonusBook();
   if (c.auto && traits) for (const [to, amount] of traits.bonuses) book.add(to, amount, to === 'defense' ? 'natural armor' : to === 'Hide' ? 'size' : 'species', c.species);
+  const owned = allFeats(c);
+  out.feats = owned;
+  out.granted = grantedFeats(c);
+  if (c.auto) {
+    owned.forEach((f, i) => {
+      if (!REPEATABLE.has(f.name) && owned.findIndex((o) => sameFeat(o, f)) < i) return;
+      for (const [to, amount, type] of featBonuses(f)) book.add(to, amount, type, f.name);
+    });
+  }
+  const has = (name) => owned.some((f) => f.name === name);
+  if (has('Fame') && has('Infamy')) out.notes.push('Fame and Infamy cannot both be taken.');
   out.bonuses = book.all;
-  const bonus = Object.fromEntries(['fort', 'ref', 'will', 'init', 'defense'].map((k) => [k, book.total(k)]));
+  const bonus = Object.fromEntries(['fort', 'ref', 'will', 'init', 'defense', 'rep', 'vitality', 'wounds'].map((k) => [k, book.total(k)]));
   out.bonus = bonus;
 
   for (const [k] of ABILITIES) {
@@ -270,7 +334,7 @@ export function calculate(c) {
   out.classDef = sum.def + out.multiclass;
   out.bab = sum.bab;
   out.babText = attackSequence(sum.bab, sum.bab);
-  out.rep = sum.rep + num(c.reputationMisc);
+  out.rep = sum.rep + bonus.rep.total + num(c.reputationMisc);
 
   out.xpLevel = levelForXp(c.xp);
   out.nextXp = out.xpLevel < 20 ? xpForLevel(out.xpLevel + 1) : null;
@@ -301,7 +365,8 @@ export function calculate(c) {
   out.dexDef = dexDef;
   out.defense = 10 + out.classDef + dexDef + size + bonus.defense.total + num(c.defenseMisc);
   out.initiative = mod('dex') + bonus.init.total + num(c.initiativeMisc);
-  out.wounds = out.ability.con.score + num(c.wounds.misc);
+  out.vitality = num(c.vitality.max) + bonus.vitality.total;
+  out.wounds = out.ability.con.score + bonus.wounds.total + num(c.wounds.misc);
 
   out.saves = {
     fort: { base: sum.fort, ability: mod('con') },
@@ -347,11 +412,13 @@ export function calculate(c) {
     // Force-Sensitive skills belong to any class, so those use character level when there are no Force-user levels.
     const top = forceLevel ? out.maxForceRanks : info?.feat === 'Force-Sensitive' || !info ? out.maxRanks : out.maxForceRanks;
     const max = isClass ? top.class : top.cross;
+    const extra = book.total(fitsSkill(s));
     return {
+      bonus: extra.total, why: extra.why,
       ability, isClass, max, mod: mod(ability),
       usable: ranks >= 1 || (info ? info.untrained : true),
       over: sum.level > 0 && ranks > max,
-      total: Math.floor(ranks) + mod(ability) + num(s.misc),
+      total: Math.floor(ranks) + mod(ability) + extra.total + num(s.misc),
     };
   });
   return out;

@@ -38,3 +38,63 @@ export const SPECIES_TRAITS = {
   }),
   Zabrak: species([['fort', 2], ['will', 2]], { languages: basic('Zabrak') }),
 };
+
+// ---------- feats (chapter five) ----------
+
+// [target, amount, bonus type]. Bonuses of the same type do not add up; synergy and dodge do.
+const apt = (...skills) => skills.map((s) => [s, 2, 'aptitude']);
+export const FEAT_BONUSES = {
+  Acrobatic: apt('Jump', 'Tumble'),
+  Alertness: apt('Listen', 'Spot'),
+  'Animal Affinity': apt('Handle Animal', 'Ride'),
+  Athletic: apt('Climb', 'Swim'),
+  Cautious: apt('Demolitions', 'Disable Device'),
+  'Defensive Martial Arts': [['defense', 2, 'dodge']],
+  Fame: [['rep', 3, 'fame']],
+  Infamy: [['rep', 3, 'fame']],
+  Gearhead: apt('Repair', 'Computer Use'),
+  'Great Fortitude': [['fort', 2, 'synergy']],
+  Headstrong: [['will', 1, 'synergy'], ['Intimidate', 2, 'synergy']],
+  'Improved Initiative': [['init', 4, 'circumstance']],
+  'Iron Will': [['will', 2, 'synergy']],
+  'Lightning Reflexes': [['ref', 2, 'synergy']],
+  'Low Profile': [['rep', -2, '']],
+  Mimic: apt('Disguise', 'Entertain:comedy', 'Entertain:drama', 'Entertain:impersonation', 'Entertain:storytelling'),
+  Nimble: apt('Escape Artist', 'Sleight of Hand'),
+  Persuasive: apt('Bluff', 'Intimidate'),
+  Quickness: [['vitality', 3, '']],
+  Rugged: [['fort', 1, 'synergy'], ['Survival', 2, 'synergy']],
+  'Sharp-Eyed': apt('Search', 'Sense Motive'),
+  Spacer: apt('Astrogate', 'Pilot'),
+  Steady: [['ref', 1, 'synergy'], ['Balance', 2, 'synergy']],
+  Stealthy: apt('Hide', 'Move Silently'),
+  Toughness: [['wounds', 3, '']],
+  Trick: apt('Bluff', 'Gamble'),
+  Trustworthy: apt('Diplomacy', 'Gather Information'),
+  Attuned: apt('Enhance Ability', 'Heal Self'),
+  Aware: apt('Enhance Senses', 'See Force'),
+  Compassion: apt('Empathy', 'Heal Another'),
+  Focus: apt('Force Stealth', 'Force Strike'),
+  Link: apt('Farseeing', 'Telepathy'),
+  Malevolent: apt('Fear', 'Force Grip'),
+  Mettle: apt('Battlemind', 'Force Defense'),
+  'Mind Trick': apt('Affect Mind', 'Illusion'),
+};
+// Taking these more than once adds up.
+export const REPEATABLE = new Set(['Quickness', 'Toughness']);
+
+export const WEAPON_GROUPS = ['blaster pistols', 'blaster rifles', 'heavy weapons', 'primitive weapons', 'simple weapons', 'slugthrowers', 'vehicle weapons', 'vibro weapons'];
+const wgp = (...groups) => groups.map((g) => `Weapon Group Proficiency (${g})`);
+const JEDI_FEATS = ['Exotic Weapon Proficiency (lightsaber)', 'Force-Sensitive', ...wgp('blaster pistols', 'simple weapons')];
+// Feats every member of the class starts with (tables 3-2 to 3-9)
+export const CLASS_FEATS = {
+  Fringer: wgp('primitive weapons', 'simple weapons'),
+  Noble: wgp('blaster pistols', 'simple weapons'),
+  Scoundrel: wgp('blaster pistols', 'simple weapons'),
+  Scout: wgp('blaster pistols', 'blaster rifles', 'simple weapons'),
+  Soldier: ['Armor Proficiency (light)', ...wgp('blaster pistols', 'blaster rifles', 'heavy weapons', 'simple weapons', 'vibro weapons')],
+  'Tech Specialist': wgp('simple weapons'),
+  'Force Adept': ['Force-Sensitive', ...wgp('primitive weapons', 'simple weapons')],
+  'Jedi Consular': JEDI_FEATS,
+  'Jedi Guardian': JEDI_FEATS,
+};

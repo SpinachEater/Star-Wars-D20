@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../js/rules.js';
-import { SPECIES_TRAITS } from '../js/data.js';
+import { SPECIES_TRAITS, FEAT_BONUSES, CLASS_FEATS } from '../js/data.js';
 
 const hero = (over = {}) => ({ ...R.newCharacter('Test'), ...over });
 const withScores = (scores) => {
@@ -169,4 +169,57 @@ test('sheets saved before automatic bonuses keep their totals', () => {
   assert.equal(c.auto, false);
   assert.equal(skill(c, R.calculate(c), 'Spot').total, 2);
   assert.equal(R.normalize(R.newCharacter()).auto, true);
+});
+
+// ---------- 2. feats ----------
+
+const feat = (name, detail = '') => ({ name, detail });
+const total = (c, name) => skill(c, R.calculate(c), name).total;
+
+test('feats: every bonus names a real feat and a real target', () => {
+  for (const [name, list] of Object.entries(FEAT_BONUSES)) {
+    assert.ok([...R.FEATS, ...R.FORCE_FEATS].includes(name), name);
+    for (const [to] of list) assert.ok(['fort', 'ref', 'will', 'init', 'defense', 'rep', 'vitality', 'wounds'].includes(to) || R.getSkill(to.split(':')[0]) || R.getForceSkill(to), to);
+  }
+  for (const f of [...Object.values(CLASS_FEATS), ...Object.values(SPECIES_TRAITS).map((t) => t.feats)].flat()) assert.ok([...R.FEATS, ...R.FORCE_FEATS].includes(R.readFeat(f).name), f);
+});
+
+test('feats: bonuses reach the totals', () => {
+  const c = hero({ feats: [feat('Alertness'), feat('Quickness'), feat('quickness'), feat('Toughness'), feat('Improved Initiative'), feat('Great Fortitude'), feat('Fame')] });
+  c.vitality.max = 20;
+  const out = R.calculate(c);
+  assert.equal(skill(c, out, 'Listen').total, 2);
+  assert.deepEqual([out.vitality, out.wounds, out.initiative, out.saves.fort.total, out.rep], [26, 13, 4, 4, 3]);
+  c.auto = false;
+  const off = R.calculate(c);
+  assert.deepEqual([off.vitality, off.wounds, off.initiative, off.saves.fort.total, off.rep], [20, 10, 0, 2, 0]);
+});
+
+test('feats: two aptitude bonuses do not add up, other types do', () => {
+  const c = hero({ feats: [feat('Persuasive'), feat('Trick')] });
+  assert.equal(total(c, 'Bluff'), 2);
+  c.feats.push(feat('Skill Emphasis', 'Bluff'));
+  assert.equal(total(c, 'Bluff'), 5);
+  c.feats.push(feat('Headstrong'));
+  assert.equal(total(c, 'Intimidate'), 4);
+  // Alertness from the species and typed in again counts once, on top of the species bonus of others.
+  assert.equal(total(hero({ species: 'Ewok', feats: [feat('Alertness')] }), 'Spot'), 2);
+  assert.equal(total(hero({ species: 'Rodian', feats: [feat('Alertness')] }), 'Spot'), 4);
+});
+
+test('feats: Skill Emphasis follows the specialty and Force skills', () => {
+  const c = hero({ feats: [feat('Skill Emphasis (Knowledge (tactics))'), feat('Skill Emphasis', 'see force')] });
+  const know = c.skills.filter((s) => s.name === 'Knowledge');
+  know[1].spec = 'Tactics';
+  const out = R.calculate(c);
+  assert.deepEqual(out.skills.filter((_, i) => c.skills[i].name === 'Knowledge').map((s) => s.bonus), [0, 3]);
+  assert.equal(out.forceSkills[c.forceSkills.findIndex((s) => s.name === 'See Force')].total, 3);
+});
+
+test('feats: a species bonus feat has its effect, and free class feats are known', () => {
+  assert.equal(skill(hero({ species: 'Duros' }), R.calculate(hero({ species: 'Duros' })), 'Pilot').bonus, 2);
+  const names = (over) => R.grantedFeats(hero(over)).map(R.featText);
+  assert.ok(names({ classes: [{ name: 'Jedi Guardian', level: 1 }] }).includes('Force-Sensitive'));
+  assert.ok(!names({ classes: [{ name: 'Scout', level: 1 }, { name: 'Jedi Guardian', level: 1 }] }).includes('Force-Sensitive'));
+  assert.ok(!names({ species: 'Ewok', classes: [{ name: 'Soldier', level: 1 }] }).includes('Weapon Group Proficiency (blaster rifles)'));
 });
