@@ -246,6 +246,7 @@ async function save(note) {
   if (saving) return false;
   if (!sheet.data.name.trim()) {
     toast('Give the character a name first.');
+    setFolded('top', false);
     $('[data-path="name"]').focus();
     return false;
   }
@@ -1249,7 +1250,7 @@ function setFolded(id, folded) {
   box.querySelector('h2 > [role=button]').setAttribute('aria-expanded', String(!folded));
 }
 
-// Wraps a section so that its title folds it. Every section except the droid one also gets a handle to move it.
+// Wraps a section so that its title folds it. The sections below the top container also get a handle to move them.
 function module(id, el, title) {
   const box = h('div', { class: 'module', 'data-module': id }, el);
   modules[id] = box;
@@ -1295,7 +1296,10 @@ main.addEventListener('dragover', (e) => {
   const spot = dropSpot(e);
   if (!spot) return;
   e.preventDefault();
-  if (spot.before) { if (dropLine.nextSibling !== spot.before) spot.before.before(dropLine); } else if (spot.zone.lastChild !== dropLine) spot.zone.append(dropLine);
+  // The line lies over the gap instead of making room, so nothing slides away under the pointer.
+  const last = [...spot.zone.children].filter((m) => m.dataset.module && m.offsetHeight).at(-1);
+  dropLine.style.top = `${spot.before ? spot.before.offsetTop - 9 : last ? last.offsetTop + last.offsetHeight + 4 : 0}px`;
+  if (dropLine.parentElement !== spot.zone) spot.zone.append(dropLine);
 });
 main.addEventListener('drop', (e) => {
   if (!dragging) return;
@@ -1325,7 +1329,7 @@ async function moveMenu(id, title) {
 }
 
 function layoutLinks() {
-  const all = (folded) => () => { for (const id of SECTIONS) setFolded(id, folded); };
+  const all = (folded) => () => { for (const id of ['classes', 'details', ...SECTIONS]) setFolded(id, folded); };
   return h('div', { class: 'layout-links' }, act('Fold all', all(true)), act('Unfold all', all(false)),
     act('Reset layout', async () => {
       if (!(await ask('Put every section back?', h('p', {}, 'All sections return to their usual place and unfold. Nothing on the character changes.'), [['Cancel', null], ['Reset layout', 'ok', 'primary']]))) return;
@@ -1345,18 +1349,21 @@ function drawSheet() {
   const force = live(h('details', { class: 'force', open: usesForce, 'data-print': usesForce ? '' : null }, h('summary', {}, 'Force skills and feats'), tradition(), forcePower(),
     h('div', { class: 'columns' }, skillTable('forceSkills', 'Force skills', true), feats('forceFeats', 'Force feats', R.FORCE_FEATS))),
   (el) => { el.hidden = isDroid(sheet.data) && !usesForce; });
-  module('details', details()); module('classes', classes()); module('abilities', abilities()); module('health', health()); module('combat', combat());
+  module('abilities', abilities()); module('health', health()); module('combat', combat());
   module('ailments', ailments()); module('equipment', equipment()); module('skills', skillTable('skills', 'Skills', false));
   module('force', force, 'Force skills and feats'); module('craft', craft());
   module('feats', feats('feats', 'Feats', R.FEATS)); module('factions', factions()); module('languages', languages());
   module('gear', gear()); module('cybernetics', cybernetics()); module('class-abilities', classAbilities());
   module('features', panel('Class features and species traits', 'text', field('features', { type: 'area', label: 'Class features and species traits', rows: 6 })));
   module('notes', panel('Notes', 'text', field('notes', { type: 'area', label: 'Notes', rows: 8 })));
+  // The container at the top always holds these three.
+  const top = module('top', panel('Character', 'top-box', h('div', { class: 'columns top' }, module('classes', classes()), identity(), module('details', details()))));
+  live(top.querySelector('.fold'), (el, c) => { el.dataset.who = [sheet.data.name || 'Unnamed character', sheet.data.species, `level ${c.level}`].filter(Boolean).join(', '); });
   const zone = (name, cls = '') => h('div', { class: `col ${cls}`, 'data-zone': name });
   main.replaceChildren(h('button', { type: 'button', id: 'planner-button', hidden: plannerOpen(), title: 'Archetype and prestige class requirements', onclick: () => showPlanner(true) }, 'Class planner'),
     h('fieldset', { class: 'sheet', disabled: !!sheet.viewing },
     planner(),
-    h('div', { class: 'columns top' }, zone('top1'), identity(), zone('top2')),
+    top,
     module('droid', droid()),
     h('div', { class: 'columns' }, zone('left'), zone('right')),
     zone('across', 'across'),

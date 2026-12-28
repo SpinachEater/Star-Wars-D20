@@ -1,18 +1,16 @@
-// Which section of the sheet sits where, and which ones are folded.
+// Which section of the sheet sits where, and which ones are folded. The container at the top is fixed and not listed here.
 // A layout is {zones: {zone: [section, ...]}, folded: {section: true or false}}.
-// Zones in page order: either side of the picture, two columns, a full-width part, two more columns.
+// Zones in page order: two columns, a full-width part, two more columns.
 const START = {
-  top1: ['classes', 'health'],
-  top2: ['details', 'abilities'],
-  left: ['combat', 'ailments', 'equipment'],
-  right: ['skills'],
+  left: ['health', 'combat', 'ailments', 'equipment'],
+  right: ['abilities', 'skills'],
   across: ['force', 'craft'],
   left2: ['feats', 'factions', 'languages'],
   right2: ['gear', 'cybernetics', 'class-abilities', 'features', 'notes'],
 };
 export const ZONES = Object.keys(START);
 export const SECTIONS = Object.values(START).flat();
-const OTHER = { top1: 'top2', top2: 'top1', left: 'right', right: 'left', left2: 'right2', right2: 'left2' };
+const OTHER = { left: 'right', right: 'left', left2: 'right2', right2: 'left2' };
 const copy = (zones) => Object.fromEntries(ZONES.map((z) => [z, [...zones[z]]]));
 
 export const newLayout = () => ({ zones: copy(START), folded: {} });
@@ -29,7 +27,13 @@ export function readLayout(saved) {
       out.zones[z].push(id);
     }
   }
-  for (const z of ZONES) for (const id of START[z]) if (!seen.has(id)) out.zones[z].push(id);
+  for (const z of ZONES) {
+    for (const id of START[z].filter((x) => !seen.has(x)).reverse()) {
+      const after = START[z].slice(START[z].indexOf(id) + 1);
+      const i = out.zones[z].findIndex((x) => after.includes(x));
+      out.zones[z].splice(i < 0 ? out.zones[z].length : i, 0, id);
+    }
+  }
   for (const [id, v] of Object.entries(saved?.folded || {})) if (typeof v === 'boolean') out.folded[id] = v;
   return out;
 }
