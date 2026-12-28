@@ -522,6 +522,7 @@ export function calculate(c) {
     }
   }
   const has = (name) => owned.some((f) => f.name === name);
+  if (num(c.forcePoints) > 5 && !has('Force-Sensitive')) out.notes.push('Without the Force-Sensitive feat you can hold at most 5 Force Points.');
   if (has('Fame') && has('Infamy')) out.notes.push('Fame and Infamy cannot both be taken.');
   out.bonuses = book.all;
   const bonus = Object.fromEntries(['fort', 'ref', 'will', 'init', 'defense', 'rep', 'vitality', 'wounds'].map((k) => [k, book.total(k)]));

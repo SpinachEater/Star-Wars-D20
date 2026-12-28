@@ -587,3 +587,12 @@ test('dark side: adds to Malevolent', () => {
   const c = hero({ darkSidePoints: 10, forceFeats: [feat('Malevolent')] });
   assert.equal(R.calculate(c).forceSkills[c.forceSkills.findIndex((s) => s.name === 'Fear')].bonus, 6);
 });
+
+// ---------- 13. Force Points ----------
+
+test('Force Points: at most 5 without Force-Sensitive', () => {
+  const warned = (over) => R.calculate(hero(over)).notes.some((n) => n.includes('at most 5'));
+  assert.deepEqual([warned({ forcePoints: 5 }), warned({ forcePoints: 6 })], [false, true]);
+  assert.equal(warned({ forcePoints: 6, feats: [feat('Force-Sensitive')] }), false);
+  assert.equal(warned({ forcePoints: 9, classes: [{ name: 'Force Adept', level: 1 }] }), false);
+});
