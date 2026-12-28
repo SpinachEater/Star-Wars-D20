@@ -415,6 +415,19 @@ function identity() {
 const classOptions = (selected) => [['Classes', R.CLASSES], ['Prestige classes', PRESTIGE]].map(([label, all]) =>
   h('optgroup', { label }, Object.keys(all).map((n) => h('option', { value: n, selected: n === selected }, n))));
 
+function goal() {
+  const mark = { true: ['✓', 'Met'], false: ['✗', 'Missing'], null: ['?', 'Ask your GM'] };
+  return h('div', { class: 'goal' },
+    labelled('Check the requirements of a prestige class', field('goal', { options: [['', 'Pick one'], ...Object.keys(PRESTIGE)] })),
+    live(h('ul', { id: 'goal' }), (el, c) => {
+      const name = sheet.data.goal;
+      const lines = PRESTIGE[name] ? R.checkPrestige(sheet.data, c, name) : [];
+      const missing = lines.filter((l) => l.ok === false).length;
+      el.replaceChildren(...(lines.length ? [h('li', {}, h('b', {}, missing ? `${missing} still missing` : 'You meet everything the sheet can check'))] : []),
+        ...lines.map((l) => h('li', { class: `is-${l.ok}` }, h('span', { 'aria-label': mark[l.ok][1], title: mark[l.ok][1] }, mark[l.ok][0]), ` ${l.text[0].toUpperCase()}${l.text.slice(1)}`)));
+    }));
+}
+
 function classes() {
   const rows = sheet.data.classes.map((c, i) => {
     const p = `classes.${i}`;
@@ -454,7 +467,7 @@ function classes() {
     live(h('div', { class: 'notes', role: 'status' }), (el, c) => {
       const text = c.notes.join('\n');
       if (el.dataset.text !== text) { el.dataset.text = text; el.replaceChildren(...c.notes.map((n) => h('p', {}, n))); }
-    }));
+    }), goal());
 }
 
 function abilities() {

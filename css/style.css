@@ -85,6 +85,8 @@ output[title]:not([title='']) { text-decoration: underline dotted; text-underlin
 .bad { color: var(--bad); font-weight: 600; }
 .budget { display: grid; grid-template-columns: 1fr 110px; gap: 0 .6rem; align-items: center; }
 .budget p { margin: 0; } .budget .due { margin: 0 0 .5rem; font-size: .85rem; } small.bad { color: var(--bad); display: block; } .feat { margin-bottom: .4rem; } .feat .row { margin-bottom: 0; }
+.goal { border-top: 1px solid var(--soft); margin-top: .8rem; padding-top: .6rem; } .goal ul { list-style: none; margin: .5rem 0 0; padding: 0; font-size: .9rem; }
+.is-true span { color: #1d6b3a; } .is-false { font-weight: 600; } .is-false span { color: var(--bad); }
 .hint { grid-column: 1 / -1; margin: .3rem 0 .6rem; }
 .hint { margin: 0 0 .4rem; font-size: .85rem; color: var(--muted); }
 .skills th[scope=row] { min-width: 130px; } .skills th input { margin-top: 2px; }

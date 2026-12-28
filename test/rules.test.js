@@ -400,3 +400,30 @@ test('feat requirements: warnings', () => {
   const f = hero({ classes: [{ name: 'Fringer', level: 1 }] }); f.forceFeats = [feat('Alter')];
   assert.equal(R.calculate(f).featProblems.forceFeats[0], 'Needs Force level 1, Force-Sensitive.');
 });
+
+// ---------- 7. prestige requirements ----------
+
+test('prestige requirements: missing, met and for the GM', () => {
+  const missing = (c, n) => R.checkPrestige(c, R.calculate(c), n).filter((l) => l.ok === false).map((l) => l.text);
+  for (const n of Object.keys(PRESTIGE)) assert.ok(missing(hero(), n).length > 0, n);
+  const c = hero({ classes: [{ name: 'Soldier', level: 6 }], feats: ['Dodge', 'Point Blank Shot'].map((n) => feat(n)) });
+  assert.deepEqual(missing(c, 'Elite Trooper'), ['Precise Shot']);
+  c.feats.push(feat('Precise Shot'));
+  assert.deepEqual(missing(c, 'Elite Trooper'), []);
+  const o = hero({ classes: [{ name: 'Noble', level: 6 }] });
+  o.skills.find((s) => s.name === 'Diplomacy').ranks = 6;
+  const lines = R.checkPrestige(o, R.calculate(o), 'Officer');
+  assert.deepEqual(lines.map((l) => l.ok), [true, true, true, null]);
+});
+
+test('prestige requirements: Sith and dark side', () => {
+  const c = hero({ classes: [{ name: 'Jedi Guardian', level: 6 }], darkSidePoints: 10 });
+  c.skills.filter((s) => s.name === 'Knowledge')[1].spec = 'Sith lore';
+  c.skills.filter((s) => s.name === 'Knowledge')[1].ranks = 8;
+  const lines = R.checkPrestige(c, R.calculate(c), 'Sith Lord');
+  const ok = (t) => lines.find((l) => l.text.startsWith(t)).ok;
+  assert.equal(ok('Knowledge (sith) 8'), true);
+  assert.equal(ok('one of'), true);
+  assert.equal(ok('dark side points at least equal'), true);
+  assert.equal(ok('Alter'), false);
+});

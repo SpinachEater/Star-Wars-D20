@@ -315,6 +315,24 @@ export function checkNeeds(c, out, needs, feat = null) {
   return lines;
 }
 
+// What is still missing for a prestige class.
+export function checkPrestige(c, out, name) {
+  const needs = PRESTIGE[name].needs;
+  const lines = checkNeeds(c, out, needs);
+  const say = (ok, text) => lines.push({ ok, text });
+  const dsp = num(c.darkSidePoints);
+  const wis = out.ability.wis.base;
+  const total = (keep) => c.forceSkills.filter((s) => getForceSkill(s.name) && keep(getForceSkill(s.name))).reduce((t, s) => t + num(s.ranks), 0);
+  if (needs.rep) say(out.rep >= needs.rep, `Reputation ${needs.rep}`);
+  if (needs.maxRep) say(out.rep <= needs.maxRep, `Reputation no higher than ${needs.maxRep}`);
+  if (needs.darkRanks) { const have = total((s) => s.dark); say(have >= needs.darkRanks, `${needs.darkRanks} ranks in dark side skills together (you have ${have})`); }
+  if (needs.otherForceRanks) { const have = total((s) => s.name !== 'See Force'); say(have >= needs.otherForceRanks, `${needs.otherForceRanks} ranks in other Force skills together (you have ${have})`); }
+  if (needs.tainted) say(dsp >= Math.floor(wis / 2), `dark side points at least half your Wisdom (${Math.floor(wis / 2)})`);
+  if (needs.dark) say(dsp >= wis, `dark side points at least equal to your Wisdom (${wis})`);
+  for (const t of needs.gm || []) say(null, t);
+  return lines;
+}
+
 // Problems with the feats typed in, by row: {feats: [text], forceFeats: [text]}
 function featProblems(c, out) {
   const seen = [];
@@ -647,6 +665,7 @@ export function newCharacter(name = '') {
     abilities,
     vitality: { max: 0, current: 0 },
     wounds: { misc: 0, current: 10 },
+    goal: '', // prestige class being aimed for
     skillPointsMisc: 0,
     defenseMisc: 0, initiativeMisc: 0, reputationMisc: 0, speed: 10,
     forcePoints: 0, darkSidePoints: 0,
