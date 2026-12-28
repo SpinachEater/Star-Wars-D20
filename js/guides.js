@@ -1,9 +1,19 @@
 // Step-by-step dialogs. They work on a copy and hand back a finished sheet, or null when cancelled.
 import * as R from './rules.js';
 import * as L from './levels.js';
-import { PRESTIGE, STANDARD_SCORES, SCORE_COST, SCORE_POINTS, START_CREDITS, SPECIES_TRAITS } from './data.js';
+import { PRESTIGE, STANDARD_SCORES, SCORE_COST, SCORE_POINTS, SPECIES_TRAITS } from './data.js';
 
 export const roll = (sides) => 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % sides);
+
+// Prestige classes sorted by the book they come from.
+export function prestigeGroups() {
+  const groups = new Map();
+  for (const [name, p] of Object.entries(PRESTIGE)) {
+    const book = (p.book || 'Core and Dark Side').replace(/( web enhancement)?( \d+)?$/, '');
+    groups.set(book, [...(groups.get(book) || []), name]);
+  }
+  return [...groups];
+}
 
 export function makeGuides({ h, ask }) {
   const dialog = document.querySelector('#dialog');
@@ -55,7 +65,7 @@ export function makeGuides({ h, ask }) {
         el.replaceChildren(...due.map((d, i) => {
           const f = L.feature(d.kind);
           if (f.name) chosen[i].name = f.name;
-          const names = f.names || [...R.FEATS, ...R.FORCE_FEATS];
+          const names = d.names || f.names || [...R.FEATS, ...R.FORCE_FEATS];
           return h('div', { class: 'feat' }, h('small', {}, `${d.kind}, from ${d.from}`), h('div', { class: 'row' },
             f.name ? h('b', {}, f.name) : h('select', { 'aria-label': `Feat ${i + 1}`, onchange: (e) => { chosen[i].name = e.target.value; refresh(); } },
               h('option', { value: '' }, 'Choose later'), names.map((n) => h('option', { value: n }, n))),
@@ -84,7 +94,7 @@ export function makeGuides({ h, ask }) {
 
   async function levelUp(c) {
     const own = c.classes.filter((r) => !r.custom && R.findClass(r) && R.num(r.level) > 0).map((r) => r.name);
-    const choice = { className: own.at(-1) || 'Fringer', roll: '', ability: '', feats: [], added: {} };
+    const choice = { className: R.nextInArchetype(c) || own.at(-1) || 'Fringer', roll: '', ability: '', feats: [], added: {} };
     let plan;
     const head = h('p', {});
     const warn = h('div', { class: 'notes' });
@@ -101,7 +111,8 @@ export function makeGuides({ h, ask }) {
     const classPick = h('select', { 'aria-label': 'Class to level', onchange: (e) => { choice.className = e.target.value; for (const k of Object.keys(choice.added)) delete choice.added[k]; refresh(); } },
       own.length && h('optgroup', { label: 'Your classes' }, own.map((n) => h('option', { value: n, selected: n === choice.className }, n))),
       h('optgroup', { label: 'New class' }, Object.keys(R.CLASSES).filter((n) => !own.includes(n)).map((n) => h('option', { value: n, selected: n === choice.className }, n))),
-      h('optgroup', { label: 'New prestige class' }, Object.keys(PRESTIGE).filter((n) => !own.includes(n)).map((n) => h('option', { value: n }, n))));
+      prestigeGroups().map(([label, names]) => [label, names.filter((n) => !own.includes(n))]).filter(([, names]) => names.length)
+        .map(([label, names]) => h('optgroup', { label: `New prestige class: ${label}` }, names.map((n) => h('option', { value: n, selected: n === choice.className }, n)))));
 
     function refresh() {
       plan = L.levelPlan(c, choice.className);
@@ -143,7 +154,7 @@ export function makeGuides({ h, ask }) {
     const choice = { name: '', species: 'Human', className: 'Fringer', scores: Object.fromEntries(keys.map((k, i) => [k, STANDARD_SCORES[i]])), feats: [], added: {}, credits: '' };
     let method = 'standard';
     const clear = () => { for (const k of Object.keys(choice.added)) delete choice.added[k]; };
-    const pickFrom = (label, names, key) => h('select', { 'aria-label': label, onchange: (e) => { choice[key] = e.target.value; clear(); if (key === 'className') { choice.credits = ''; money.value = ''; } refresh(); } },
+    const pickFrom = (label, names, key) => h('select', { 'aria-label': label, onchange: (e) => { choice[key] = e.target.value; clear(); if (key === 'className' || key === 'species') { choice.credits = ''; money.value = ''; } refresh(); } },
       names.map((n) => h('option', { value: n, selected: n === choice[key] }, n)));
     const traits = h('p', { class: 'hint' });
     const classText = h('p', { class: 'hint' });
@@ -191,7 +202,7 @@ export function makeGuides({ h, ask }) {
       const out = R.calculate(c);
       const t = SPECIES_TRAITS[choice.species];
       const adjust = R.SPECIES[choice.species];
-      const names = { fort: 'Fortitude', ref: 'Reflex', will: 'Will', init: 'Initiative', defense: 'Defense' };
+      const names = { fort: 'Fortitude', ref: 'Reflex', will: 'Will', init: 'Initiative', defense: 'Defense', melee: 'melee attacks', ranged: 'ranged attacks' };
       traits.textContent = [adjust === 'none' ? '' : `${adjust.replace(/-/g, '\u2212')}.`, t.bonuses.length ? `${t.bonuses.map(([to, n]) => `${R.signed(n)} ${names[to] || to.replace(/:(.*)/, ' ($1)')}`).join(', ')}.` : '',
         t.feats.length ? `Bonus feats: ${t.feats.join(', ')}.` : '', ...t.notes].join(' ').trim();
       classText.textContent = `Vitality die d${L.dieSize(c.classes[0])}. Comes with: ${out.granted.filter((f) => f.from === choice.className).map(R.featText).join(', ') || 'no feats'}.`;
@@ -204,8 +215,8 @@ export function makeGuides({ h, ask }) {
       feats.paint(out.due, choice.feats, []);
       feats.paint(out.due, choice.feats, newFeatProblems(bare, choice.feats));
       skills.paint();
-      const [sides, times] = START_CREDITS[choice.className];
-      moneyText.textContent = `1d${sides} × ${times.toLocaleString()}`;
+      const { dice, sides, times } = L.startMoney(choice);
+      moneyText.textContent = `${dice}d${sides} × ${times.toLocaleString()}`;
       const done = L.createCharacter({ ...choice, feats: finished(choice.feats) });
       const final = R.calculate(done);
       result.textContent = `Vitality ${final.vitality}, wounds ${final.wounds}, Defense ${final.defense}, Force Points ${done.forcePoints}.`;
@@ -222,7 +233,7 @@ export function makeGuides({ h, ask }) {
         [['standard', 'Standard package: 15, 14, 13, 12, 10, 8'], ['roll', 'Roll 4d6, drop the lowest'], ['points', 'Planned: spend 25 points'], ['own', 'Type my own']].map(([v, t]) => h('option', { value: v }, t))), scoreBox, scoreText),
       step('Feats', feats.el),
       step('Skill points', skills.el),
-      step('Starting credits', h('div', { class: 'row' }, moneyText, money, h('button', { type: 'button', 'aria-label': 'Roll credits', onclick: () => { const [sides, times] = START_CREDITS[choice.className]; money.value = roll(sides) * times; choice.credits = money.value; } }, 'Roll'))),
+      step('Starting credits', h('div', { class: 'row' }, moneyText, money, h('button', { type: 'button', 'aria-label': 'Roll credits', onclick: () => { const { dice, sides, times } = L.startMoney(choice); money.value = (roll(sides) + (dice > 1 ? roll(sides) : 0)) * times; choice.credits = money.value; } }, 'Roll'))),
       step('Result', result)],
     [['Cancel', null], ['Create the sheet', 'ok', 'primary']], 'wide');
     refresh();

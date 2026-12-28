@@ -6,7 +6,8 @@ current sheet. Every save becomes a numbered version that can be viewed and rest
 Plain HTML, CSS and JavaScript with no build step. Sign-in and storage use Firebase
 (Google sign-in and Cloud Firestore).
 
-It works out species traits, feat bonuses, weapon attacks, prestige classes, skill points, feat and
+It covers over 200 species, 68 prestige classes, 11 archetypes and a list of class abilities by level.
+It works out species traits, feat bonuses, weapon attacks, skill points, feat and
 prestige requirements, damage, dark side effects and speed. Sheets saved before those existed keep their
 totals until "Turn on automatic bonuses" is pressed.
 

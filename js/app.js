@@ -1,6 +1,6 @@
 import * as R from './rules.js';
-import { SPECIES_TRAITS, WEAPON_GROUPS, WEAPONS, ARMOR, PRESTIGE } from './data.js';
-import { makeGuides } from './guides.js';
+import { SPECIES_TRAITS, WEAPON_GROUPS, WEAPONS, ARMOR, PRESTIGE, ARCHETYPES } from './data.js';
+import { makeGuides, prestigeGroups } from './guides.js';
 import * as Health from './health.js';
 import { attackRound, newFight } from './fight.js';
 import { connect, Conflict } from './store.js';
@@ -397,7 +397,7 @@ function applySpecies(name) {
   }
 }
 
-const BONUS_NAMES = { fort: 'Fortitude', ref: 'Reflex', will: 'Will', init: 'Initiative', defense: 'Defense', rep: 'Reputation', vitality: 'vitality', wounds: 'wounds' };
+const BONUS_NAMES = { fort: 'Fortitude', ref: 'Reflex', will: 'Will', init: 'Initiative', defense: 'Defense', rep: 'Reputation', vitality: 'vitality', wounds: 'wounds', melee: 'melee attacks', ranged: 'ranged attacks' };
 const bonusText = (to, amount) => `${R.signed(amount)} ${BONUS_NAMES[to] || to.replace(/:(.*)/, ' ($1)')}`;
 function autoSwitch() {
   const on = sheet.data.auto;
@@ -433,23 +433,77 @@ function identity() {
       el.textContent = t ? [t.feats.length ? `Bonus feats: ${t.feats.join(', ')}.` : '', ...t.notes].join(' ').trim() : '';
       el.hidden = !el.textContent;
     }),
+    live(h('button', { type: 'button', class: 'quiet', onclick: () => {
+      const has = sheet.data.weapons.map((w) => w.name);
+      sheet.data.weapons.push(...R.naturalWeapons(sheet.data.species).filter((w) => !has.includes(w.name)));
+      drawSheet(); changed();
+    } }), (el) => {
+      const has = sheet.data.weapons.map((w) => w.name);
+      const missing = R.naturalWeapons(sheet.data.species).map((w) => w.name).filter((n) => !has.includes(n));
+      el.textContent = `Add natural weapons: ${missing.join(', ')}`;
+      el.hidden = !missing.length;
+    }),
     autoSwitch(),
     h('datalist', { id: 'species' }, Object.keys(R.SPECIES).map((s) => h('option', { value: s }))));
 }
 
-const classOptions = (selected) => [['Classes', R.CLASSES], ['Prestige classes', PRESTIGE]].map(([label, all]) =>
-  h('optgroup', { label }, Object.keys(all).map((n) => h('option', { value: n, selected: n === selected }, n))));
+const classOptions = (selected) => [['Classes', Object.keys(R.CLASSES)], ...prestigeGroups().map(([label, names]) => [`Prestige: ${label}`, names])].map(([label, names]) =>
+  h('optgroup', { label }, names.map((n) => h('option', { value: n, selected: n === selected }, n))));
 
 function goal() {
+  const info = (name) => { const p = PRESTIGE[name]; return p?.book ? `From ${p.book.replace(/ (\d+)$/, ', page $1')}. ` : ''; };
   const mark = { true: ['✓', 'Met'], false: ['✗', 'Missing'], null: ['?', 'Ask your GM'] };
   return h('div', { class: 'goal' },
-    labelled('Check the requirements of a prestige class', field('goal', { options: [['', 'Pick one'], ...Object.keys(PRESTIGE)] })),
+    labelled('Check the requirements of a prestige class', h('select', { 'aria-label': 'Prestige class to check', 'data-path': 'goal', onchange: (e) => { put('goal', e.target.value); changed(); } },
+      h('option', { value: '' }, 'Pick one'), prestigeGroups().map(([label, names]) => h('optgroup', { label }, names.map((n) => h('option', { value: n, selected: n === sheet.data.goal }, n)))))),
     live(h('ul', { id: 'goal' }), (el, c) => {
       const name = sheet.data.goal;
       const lines = PRESTIGE[name] ? R.checkPrestige(sheet.data, c, name) : [];
       const missing = lines.filter((l) => l.ok === false).length;
-      el.replaceChildren(...(lines.length ? [h('li', {}, h('b', {}, missing ? `${missing} still missing` : 'You meet everything the sheet can check'))] : []),
+      el.replaceChildren(...(lines.length ? [h('li', {}, info(name), h('b', {}, missing ? `${missing} still missing` : 'You meet everything the sheet can check'))] : []),
         ...lines.map((l) => h('li', { class: `is-${l.ok}` }, h('span', { 'aria-label': mark[l.ok][1], title: mark[l.ok][1] }, mark[l.ok][0]), ` ${l.text[0].toUpperCase()}${l.text.slice(1)}`)));
+    }));
+}
+
+// Archetype: which class to take when, and the abilities it may swap.
+function archetype() {
+  const a = ARCHETYPES[sheet.data.archetype];
+  const steps = a && a.path.reduce((list, cls, i) => {
+    const last = list.at(-1);
+    if (last?.cls === cls) last.to = i + 1; else list.push({ cls, from: i + 1, to: i + 1 });
+    return list;
+  }, []);
+  const has = (name) => sheet.data.variants.some((v) => v.name === name);
+  return h('div', { class: 'archetype' },
+    labelled('Archetype (optional)', h('select', { 'aria-label': 'Archetype', 'data-path': 'archetype', onchange: (e) => { put('archetype', e.target.value); put('variants', []); drawSheet(); changed(); } },
+      [['', 'None'], ...Object.keys(ARCHETYPES).map((n) => [n, n])].map(([v, t]) => h('option', { value: v, selected: v === sheet.data.archetype }, t)))),
+    a && h('p', { class: 'hint' }, `Class by level: ${steps.map((s) => `${s.from === s.to ? s.from : `${s.from}–${s.to}`} ${s.cls}`).join(', ')}. Hero's Guide, page ${a.page}.`),
+    a && live(h('p', { class: 'hint', id: 'next-class' }), (el) => {
+      const next = R.nextInArchetype(sheet.data);
+      el.textContent = next ? `Next level: ${next}.` : 'Your class levels do not follow this path, which is fine: the swaps below still work.';
+    }),
+    a && h('div', { class: 'variants' }, h('p', {}, 'Ability swaps, if your GM allows them:'), a.variants.map((v) => h('label', { class: 'inline' },
+      h('input', { type: 'checkbox', checked: has(v.name), onchange: (e) => {
+        put('variants', [...sheet.data.variants.filter((o) => o.name !== v.name), ...(e.target.checked ? [{ name: v.name }] : [])]);
+        drawSheet(); changed();
+      } }), h('span', {}, h('b', {}, v.name), v.drops ? ` in place of ${v.drops.toLowerCase()} (${v.cls}). ` : ` (${v.cls}). `, v.text)))));
+}
+
+// Abilities per class: what you have, then what is still to come.
+function classAbilities() {
+  const line = (a) => h('li', {}, h('span', { class: 'at' }, String(a.level)), h('span', {}, h('b', {}, a.name), a.note && `: ${a.note}`, a.by && h('small', {}, ` in place of ${a.by.toLowerCase()}`)));
+  return panel('Class abilities', 'class-abilities',
+    live(h('div', { id: 'class-abilities' }), (el) => {
+      const open = new Set([...el.querySelectorAll('details[open]')].map((d) => d.dataset.cls));
+      const all = R.abilityList(sheet.data);
+      el.replaceChildren(...(all.length ? all : [null]).map((g) => {
+        if (!g) return h('p', { class: 'hint' }, 'Pick a class to see its abilities.');
+        const got = g.list.filter((a) => a.got);
+        const later = g.list.filter((a) => !a.got);
+        return h('section', {}, h('h3', {}, `${g.cls} ${g.level}`, g.book && h('small', {}, ` ${g.book.replace(/ (\d+)$/, ', page $1')}`)),
+          got.length ? h('ul', { class: 'ability-list' }, got.map(line)) : h('p', { class: 'hint' }, 'Nothing yet.'),
+          later.length > 0 && h('details', { 'data-cls': g.cls, open: open.has(g.cls) }, h('summary', {}, `At later levels (${later.length})`), h('ul', { class: 'ability-list' }, later.map(line))));
+      }));
     }));
 }
 
@@ -498,7 +552,7 @@ function classes() {
     live(h('div', { class: 'notes', role: 'status' }), (el, c) => {
       const text = c.notes.join('\n');
       if (el.dataset.text !== text) { el.dataset.text = text; el.replaceChildren(...c.notes.map((n) => h('p', {}, n))); }
-    }), goal());
+    }), archetype(), goal());
 }
 
 function abilities() {
@@ -778,6 +832,7 @@ function drawSheet() {
     h('div', { class: 'columns' },
       h('div', { class: 'col' }, feats('feats', 'Feats', R.FEATS), languages()),
       h('div', { class: 'col' }, gear(),
+        classAbilities(),
         panel('Class features and species traits', 'text', field('features', { type: 'area', label: 'Class features and species traits', rows: 6 })),
         panel('Notes', 'text', field('notes', { type: 'area', label: 'Notes', rows: 8 })))));
   main.replaceChildren(form);

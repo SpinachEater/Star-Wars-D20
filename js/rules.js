@@ -1,7 +1,7 @@
 // Game data and calculations. No DOM and no storage in here, so it can be tested on its own.
 // Numbers follow the 2002 Revised Core Rulebook; table numbers are noted beside each block.
 
-import { SPECIES_TRAITS, FEAT_BONUSES, REPEATABLE, CLASS_FEATS, SABER_LEVELS, WEAPONS, ARMOR as ARMOR_LIST, PRESTIGE, CLASS_POINTS, CLASS_DUE, FEAT_NEEDS, KNIGHT_FEAT, JEDI_CLASSES, SITH_CLASSES } from './data.js';
+import { SPECIES, SPECIES_TRAITS, FEAT_BONUSES, REPEATABLE, CLASS_FEATS, SABER_LEVELS, WEAPONS, ARMOR as ARMOR_LIST, PRESTIGE, CLASS_POINTS, CLASS_DUE, FEAT_NEEDS, KNIGHT_FEAT, CLASS_ABILITIES, ARCHETYPES, abilityNote, JEDI_CLASSES, SITH_CLASSES } from './data.js';
 
 export const ABILITIES = [
   ['str', 'Strength'], ['dex', 'Dexterity'], ['con', 'Constitution'],
@@ -20,17 +20,7 @@ const SIZE_CARRY = {
   Small: 0.75, Tiny: 0.5, Diminutive: 0.25, Fine: 0.25,
 };
 
-// Table 2-1
-export const SPECIES = {
-  Human: 'none', Bothan: '+2 Dex, -2 Con', Cerean: '+2 Int, +2 Wis, -2 Dex',
-  Duros: '+2 Dex, +2 Int, -2 Str, -2 Con', Ewok: '+2 Dex, -2 Str',
-  Gamorrean: '+2 Str, -2 Dex, -2 Int', Gungan: '+2 Con, -2 Wis',
-  Ithorian: '+2 Wis, +2 Cha, -2 Dex', 'Kel Dor': '+2 Dex, +2 Wis, -2 Con',
-  'Mon Calamari': '+2 Int, -2 Con', Quarren: '+2 Con, -2 Wis, -2 Cha',
-  Rodian: '+2 Dex, -2 Wis, -2 Cha', Sullustan: '+2 Dex, -2 Con',
-  Trandoshan: '+2 Str, -2 Dex', "Twi'lek": '+2 Cha, -2 Wis',
-  Wookiee: '+4 Str, -2 Dex, -2 Wis, -2 Cha', Zabrak: 'none',
-};
+export { SPECIES };
 
 // Tables 3-2 to 3-9. Index 0 is 1st level.
 const FULL = Array.from({ length: 20 }, (_, i) => i + 1);
@@ -145,7 +135,7 @@ export const EXTRA_FORCE_SKILLS = [
   fs('Transfer Essence', 'cha', 'Force-Sensitive', false, true),
 ];
 
-export const FEATS = ['Acrobatic', 'Alertness', 'Ambidexterity', 'Animal Affinity', 'Armor Proficiency (light)', 'Armor Proficiency (medium)', 'Armor Proficiency (heavy)', 'Armor Proficiency (powered)', 'Athletic', 'Blind-Fight', 'Cautious', 'Combat Expertise', 'Improved Disarm', 'Improved Trip', 'Whirlwind Attack', 'Combat Reflexes', 'Dodge', 'Mobility', 'Spring Attack', 'Endurance', 'Exotic Weapon Proficiency', 'Fame', 'Force-Sensitive', 'Frightful Presence', 'Gearhead', 'Great Fortitude', 'Headstrong', 'Heroic Surge', 'Improved Critical', 'Improved Initiative', 'Infamy', 'Influence', 'Iron Will', 'Lightning Reflexes', 'Low Profile', 'Martial Arts', 'Defensive Martial Arts', 'Improved Martial Arts', 'Advanced Martial Arts', 'Mimic', 'Nimble', 'Persuasive', 'Point Blank Shot', 'Far Shot', 'Precise Shot', 'Rapid Shot', 'Multishot', 'Shot on the Run', 'Power Attack', 'Cleave', 'Great Cleave', 'Improved Bantha Rush', 'Sunder', 'Quick Draw', 'Quickness', 'Rugged', 'Run', 'Skill Emphasis', 'Sharp-Eyed', 'Spacer', 'Stamina', 'Starship Dodge', 'Starship Operation', 'Steady', 'Stealthy', 'Surgery', 'Toughness', 'Track', 'Trick', 'Trustworthy', 'Two-Weapon Fighting', 'Improved Two-Weapon Fighting', 'Weapon Finesse', 'Weapon Focus', 'Weapon Group Proficiency', 'Zero-G Training'];
+export const FEATS = ['Acrobatic', 'Alertness', 'Ambidexterity', 'Animal Affinity', 'Armor Proficiency (light)', 'Armor Proficiency (medium)', 'Armor Proficiency (heavy)', 'Armor Proficiency (powered)', 'Athletic', 'Blind-Fight', 'Cautious', 'Combat Expertise', 'Improved Disarm', 'Improved Trip', 'Whirlwind Attack', 'Combat Reflexes', 'Dodge', 'Mobility', 'Spring Attack', 'Endurance', 'Exotic Weapon Proficiency', 'Fame', 'Force-Sensitive', 'Frightful Presence', 'Gearhead', 'Great Fortitude', 'Headstrong', 'Heroic Surge', 'Improved Critical', 'Improved Initiative', 'Infamy', 'Influence', 'Iron Will', 'Lightning Reflexes', 'Low Profile', 'Martial Arts', 'Defensive Martial Arts', 'Improved Martial Arts', 'Advanced Martial Arts', 'Mimic', 'Multidexterity', 'Multiweapon Fighting', 'Nimble', 'Persuasive', 'Point Blank Shot', 'Far Shot', 'Precise Shot', 'Rapid Shot', 'Multishot', 'Shot on the Run', 'Power Attack', 'Cleave', 'Great Cleave', 'Improved Bantha Rush', 'Sunder', 'Quick Draw', 'Quickness', 'Rugged', 'Run', 'Skill Emphasis', 'Sharp-Eyed', 'Spacer', 'Stamina', 'Starship Dodge', 'Starship Operation', 'Steady', 'Stealthy', 'Surgery', 'Toughness', 'Track', 'Trick', 'Trustworthy', 'Two-Weapon Fighting', 'Improved Two-Weapon Fighting', 'Corporate Credit Line', 'Expert Gunner', 'False Identity', 'Gunner', 'Imperial Command Training', 'Maneuver Expertise', 'Pinpoint Accuracy', 'Premier Credit Line', 'Rapid Gunner', 'Rebel Training', 'Spellcaster', 'Starship Point Blank Shot', 'Underworld Connections', 'Weapon Finesse', 'Weapon Focus', 'Weapon Group Proficiency', 'Zero-G Training'];
 export const FORCE_FEATS = ['Alter', 'Compassion', 'Focus', 'Force Flight', 'Force Whirlwind', 'Mind Trick', 'Control', 'Attuned', 'Burst of Speed', 'Force Speed', 'Knight Speed', 'Master Speed', 'Dissipate Energy', 'Lightsaber Defense', 'Knight Defense', 'Master Defense', 'Mettle', 'Rage', 'Force Mastery', 'High Force Mastery', 'Sense', 'Aware', 'Force Mind', 'Improved Force Mind', 'Knight Mind', 'Master Mind', 'Link', 'Malevolent', 'Drain Force', 'Hatred', 'Sith Sorcery', 'Sith Sword Defense', 'Sith Sword Expert Defense', 'Sith Sword Mastery'];
 
 // Table 6-10, in kg: [light, medium, heavy] for Strength 1 to 29
@@ -227,6 +217,41 @@ export const featText = (f) => (f.detail ? `${f.name} (${f.detail})` : f.name);
 const featKey = (f) => featText(f).toLowerCase().replace(/ (weapons|bladed)\b|[,-]/g, '').replace(/\s+/g, ' ');
 export const sameFeat = (a, b) => featKey(a) === featKey(b);
 
+// ---------- archetypes and class abilities ----------
+
+// The swaps ticked for the chosen archetype.
+export const chosenVariants = (c) => (ARCHETYPES[c.archetype]?.variants || []).filter((v) => (c.variants || []).some((o) => o.name === v.name));
+const dropped = (variants, cls, level, ability) => variants.find((v) => v.cls === cls && v.drops && ability.startsWith(v.drops) && (!v.levels || v.levels.includes(level)));
+const levelIn = (c, cls) => c.classes.reduce((t, r) => t + (!r.custom && r.name === cls ? classRow(r).level : 0), 0);
+
+// The class to take next, as long as the levels so far follow the archetype.
+export function nextInArchetype(c) {
+  const path = ARCHETYPES[c.archetype]?.path;
+  if (!path) return null;
+  const done = c.classes.reduce((t, r) => t + (r.custom ? NaN : classRow(r).level), 0);
+  if (!(done < 20)) return null;
+  const follows = c.classes.every((r) => classRow(r).level === path.slice(0, done).filter((n) => n === r.name).length);
+  return follows ? path[done] : null;
+}
+
+// Every ability of the classes on the sheet: {cls, level, name, note, got, by}. `by` names the archetype swap that replaced it.
+export function abilityList(c) {
+  const variants = chosenVariants(c);
+  return c.classes.filter((r) => !r.custom && CLASS_ABILITIES[r.name]).map((r) => {
+    const { level } = classRow(r);
+    const seen = new Set();
+    const list = CLASS_ABILITIES[r.name].map(([at, name]) => {
+      const swap = dropped(variants, r.name, at, name);
+      if (!swap) return { level: at, name, note: abilityNote(name), got: at <= level };
+      const first = !seen.has(swap.name);
+      seen.add(swap.name);
+      return { level: at, name: swap.name, note: first ? swap.text : '', got: at <= level, by: name };
+    });
+    const extra = variants.filter((v) => v.cls === r.name && !v.drops).map((v) => ({ level: 1, name: v.name, note: v.text, got: level > 0, by: '' }));
+    return { cls: r.name, level, book: PRESTIGE[r.name]?.book || '', list: [...list, ...extra] };
+  });
+}
+
 // Feats that come with the species or class, without spending a choice.
 export function grantedFeats(c) {
   const traits = SPECIES_TRAITS[c.species];
@@ -236,7 +261,11 @@ export function grantedFeats(c) {
     if (!res.some((o) => sameFeat(o, f))) res.push({ ...f, from });
   };
   for (const f of traits?.feats || []) give(f, c.species);
+  if (traits?.first && findClass(c.classes[0] || {})?.force) for (const f of traits.first) give(f, c.species);
+  const variants = chosenVariants(c);
+  for (const v of variants) if (v.gives && levelIn(c, v.cls) > 0) give(v.gives, v.name);
   c.classes.filter((r) => num(r.level) > 0 && !r.custom).forEach((r, i) => {
+    if (variants.some((v) => v.cls === r.name && v.noFeats)) return;
     for (const f of CLASS_FEATS[r.name] || []) {
       if (traits?.replacesWeaponFeats && f.startsWith('Weapon Group')) continue;
       if (i > 0 && f === 'Force-Sensitive') continue; // not free when multiclassing
@@ -274,10 +303,13 @@ const levelsIn = (c, set) => c.classes.reduce((t, r) => t + (!r.custom && set.ha
 export function dueFeats(c, level) {
   const res = [];
   if (level > 0) res.push({ kind: 'Feat', from: '1st level' });
-  if (level > 0 && c.species === 'Human') res.push({ kind: 'Feat', from: 'Human' });
+  const traits = SPECIES_TRAITS[c.species];
+  if (level > 0 && traits?.versatile) res.push({ kind: 'Feat', from: c.species });
+  if (level > 0 && traits?.choose) res.push(Array.isArray(traits.choose) ? { kind: 'Feat', from: c.species, names: traits.choose } : { kind: traits.choose, from: c.species });
   for (let l = 3; l <= level; l += 3) res.push({ kind: 'Feat', from: `level ${l}` });
+  const variants = chosenVariants(c);
   for (const r of c.classes.filter((x) => !x.custom)) {
-    for (const [l, kind] of CLASS_DUE[r.name] || PRESTIGE[r.name]?.due || []) if (l <= num(r.level)) res.push({ kind, from: `${r.name} ${l}` });
+    for (const [l, kind] of CLASS_DUE[r.name] || PRESTIGE[r.name]?.due || []) if (l <= num(r.level) && !dropped(variants, r.name, l, kind)) res.push({ kind, from: `${r.name} ${l}` });
   }
   if (levelsIn(c, JEDI_CLASSES) >= 7) res.push({ kind: KNIGHT_FEAT, from: 'Jedi level 7' });
   return res;
@@ -301,11 +333,18 @@ export function checkNeeds(c, out, needs, feat = null) {
   if (needs.force) say(out.forceLevel >= needs.force, `Force level ${needs.force}`);
   if (needs.jedi) say(levelsIn(c, JEDI_CLASSES) >= needs.jedi, `${needs.jedi} Jedi ${needs.jedi === 1 ? 'level' : 'levels'}`);
   if (needs.sith) say(levelsIn(c, SITH_CLASSES) >= needs.sith, `${needs.sith} Sith class levels`);
+  if (needs.will) say(out.saves.will.base >= needs.will, `base Will save +${needs.will}`);
   for (const [skill, ranks] of Object.entries(needs.skills || {})) {
+    if (needs.telepathic && skill === 'Telepathy' && SPECIES_TRAITS[c.species]?.notes.some((n) => /telepath/i.test(n))) continue;
     const have = ranksIn(c, skill);
     say(have >= ranks, `${skill.replace(/:(.*)/, ' ($1)')} ${ranks} ${ranks === 1 ? 'rank' : 'ranks'}${have < ranks && have ? ` (you have ${have})` : ''}`);
   }
+  if (needs.eitherSkill) {
+    const either = Object.entries(needs.eitherSkill);
+    say(either.some(([s, n]) => ranksIn(c, s) >= n), either.map(([s, n]) => `${s} ${n} ranks`).join(' or '));
+  }
   for (const f of needs.feats || []) say(holds(f), f);
+  if (needs.groups) say(owned.filter((f) => f.name === 'Weapon Group Proficiency').length >= needs.groups, `Weapon Group Proficiency in ${needs.groups} groups`);
   if (needs.any) say(needs.any.some(holds), `one of ${needs.any.join(', ')}`);
   if (needs.saber) say(holds('Exotic Weapon Proficiency (lightsaber)') || holds('Exotic Weapon Proficiency (double lightsaber)'), 'Exotic Weapon Proficiency (lightsaber)');
   if (needs.proficient && feat?.detail) {
@@ -325,6 +364,12 @@ export function checkPrestige(c, out, name) {
   const wis = out.ability.wis.base;
   const total = (keep) => c.forceSkills.filter((s) => getForceSkill(s.name) && keep(getForceSkill(s.name))).reduce((t, s) => t + num(s.ranks), 0);
   if (needs.rep) say(out.rep >= needs.rep, `Reputation ${needs.rep}`);
+  if (needs.maxDsp) say(dsp <= needs.maxDsp, `no more than ${needs.maxDsp} dark side point${needs.maxDsp === 1 ? '' : 's'}`);
+  for (const [cls, level] of Object.entries(needs.classes || {})) say(levelIn(c, cls) >= level, `${cls} level ${level}`);
+  if (needs.noJedi) say(levelsIn(c, JEDI_CLASSES) === 0, 'no Jedi levels');
+  if (needs.species) say(needs.species.some((s) => c.species.startsWith(s)), `species ${needs.species.join(' or ')}`);
+  if (needs.droid) say(null, 'Is a droid');
+  for (const l of needs.speaks || []) say(c.languages.some((x) => String(x.name).toLowerCase().startsWith(l.toLowerCase())), `speaks ${l}`);
   if (needs.maxRep) say(out.rep <= needs.maxRep, `Reputation no higher than ${needs.maxRep}`);
   if (needs.darkRanks) { const have = total((s) => s.dark); say(have >= needs.darkRanks, `${needs.darkRanks} ranks in dark side skills together (you have ${have})`); }
   if (needs.otherForceRanks) { const have = total((s) => s.name !== 'See Force'); say(have >= needs.otherForceRanks, `${needs.otherForceRanks} ranks in other Force skills together (you have ${have})`); }
@@ -355,9 +400,9 @@ function featProblems(c, out) {
 // ---------- skill points ----------
 
 export const pointsPerLevel = (row) => (row.custom ? num(row.points) : CLASS_POINTS[row.name] ?? PRESTIGE[row.name]?.points ?? 0);
-// Points for one level: at least 1, four times as many at 1st level, and the Human extra on top.
+// Points for one level: at least 1, four times as many at 1st level, and the extra of Humans and Vorzydiaks on top.
 export function levelPoints(row, intMod, species, first = false) {
-  const human = species === 'Human' ? 1 : 0;
+  const human = SPECIES_TRAITS[species]?.versatile ? 1 : 0;
   return Math.max(1, pointsPerLevel(row) + intMod) * (first ? 4 : 1) + human * (first ? 4 : 1);
 }
 function skillBudget(c, out) {
@@ -385,6 +430,10 @@ export function fillWeapon(name) {
   const x = WEAPONS.find((o) => o.name === name);
   return { base: x.name, name: x.name, damage: x.damage, critical: x.critical, range: x.range, type: x.type, size: x.size, weight: x.weight, special: x.special, kind: x.kind };
 }
+// The claws, tusks and stingers a species is born with, as weapon rows.
+export const naturalWeapons = (species) => (SPECIES_TRAITS[species]?.attacks || []).map(([name, damage, type, critical, range = '']) => ({
+  attack: '', bonus: 0, base: '', name, damage, critical, range, type, size: '', weight: 0, special: 'Natural weapon', kind: range ? 'ranged' : 'melee', prof: range ? 'no' : 'yes',
+}));
 const smallFolk = (c) => (num(c.speed) || 10) < 8;
 export function fillArmor(name, c) {
   const x = ARMOR_LIST.find((o) => o.name === name);
@@ -500,7 +549,7 @@ export function calculate(c) {
   const adjust = c.speciesInScores === false ? speciesAdjustments(c.species) : {};
 
   const book = bonusBook();
-  if (c.auto && traits) for (const [to, amount] of traits.bonuses) book.add(to, amount, to === 'defense' ? 'natural armor' : to === 'Hide' ? 'size' : 'species', c.species);
+  if (c.auto && traits) for (const [to, amount, type] of traits.bonuses) book.add(to, amount, type, c.species);
   const owned = allFeats(c);
   out.feats = owned;
   out.granted = grantedFeats(c);
@@ -509,6 +558,14 @@ export function calculate(c) {
       if (!REPEATABLE.has(f.name) && owned.findIndex((o) => sameFeat(o, f)) < i) return;
       for (const [to, amount, type] of featBonuses(f)) book.add(to, amount, type, f.name);
     });
+  }
+  if (c.auto) {
+    for (const v of chosenVariants(c)) {
+      if (!v.bonus) continue;
+      const [to, steps, type = ''] = v.bonus;
+      const amount = steps.reduce((t, [l, n]) => t + (levelIn(c, v.cls) >= l ? n : 0), 0);
+      if (amount) book.add(to, amount, type, v.name);
+    }
   }
   // Tainted at half your Wisdom in dark side points, dark at all of it (or when a check to resist failed).
   const wisdom = num(c.abilities.wis.score) + (adjust.wis || 0);
@@ -525,9 +582,10 @@ export function calculate(c) {
   }
   const has = (name) => owned.some((f) => f.name === name);
   if (num(c.forcePoints) > 5 && !has('Force-Sensitive')) out.notes.push('Without the Force-Sensitive feat you can hold at most 5 Force Points.');
+  if (traits?.forceBlind && has('Force-Sensitive')) out.notes.push(`${c.species} characters cannot use the Force, so Force-Sensitive and Force classes are not for them.`);
   if (has('Fame') && has('Infamy')) out.notes.push('Fame and Infamy cannot both be taken.');
   out.bonuses = book.all;
-  const bonus = Object.fromEntries(['fort', 'ref', 'will', 'init', 'defense', 'rep', 'vitality', 'wounds'].map((k) => [k, book.total(k)]));
+  const bonus = Object.fromEntries(['fort', 'ref', 'will', 'init', 'defense', 'rep', 'vitality', 'wounds', 'melee', 'ranged'].map((k) => [k, book.total(k)]));
   out.bonus = bonus;
 
   for (const [k] of ABILITIES) {
@@ -613,7 +671,7 @@ export function calculate(c) {
 
   out.attack = {};
   for (const [k, a] of [['melee', 'str'], ['ranged', 'dex']]) {
-    const total = sum.bab + mod(a) + size + num(c.attack[k]) - unskilledPenalty;
+    const total = sum.bab + mod(a) + size + bonus[k].total + num(c.attack[k]) - unskilledPenalty;
     out.attack[k] = { ability: mod(a), total, text: attackSequence(total, sum.bab) };
   }
 
@@ -631,8 +689,10 @@ export function calculate(c) {
 
   out.skills = c.skills.map((s) => {
     const info = getSkill(s.name);
-    const ability = info ? info.ability : s.ability || null;
-    const isClass = s.cls ? s.cls === 'class' : !!info && rows.some((r) => isClassSkill(r.name, info, r.custom));
+    let ability = info ? info.ability : s.ability || null;
+    // Some species frighten with muscle rather than charm.
+    if (s.name === 'Intimidate' && traits?.strIntimidate && (traits.strIntimidate === 'always' || mod('str') > mod('cha'))) ability = 'str';
+    const isClass = s.cls ? s.cls === 'class' : !!info && (rows.some((r) => isClassSkill(r.name, info, r.custom)) || !!traits?.classSkills?.includes(s.name));
     const armorHit = info?.armor || s.armor ? out.checkPenalty : 0;
     const clumsy = ['str', 'dex'].includes(ability) ? -unskilledPenalty : 0;
     const penalty = Math.min(armorHit, clumsy) || 0;
@@ -697,6 +757,7 @@ export function newCharacter(name = '') {
     vitality: { max: 0, current: 0 },
     wounds: { misc: 0, current: 10 },
     goal: '', // prestige class being aimed for
+    archetype: '', variants: [], // variants: [{name}]
     skillPointsMisc: 0,
     fatigued: false,
     turnedDark: false, // failed a check to resist the dark side

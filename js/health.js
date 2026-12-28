@@ -1,5 +1,6 @@
 // Damage, rest and what state the character is in (chapter eight).
 import { num, calculate } from './rules.js';
+import { SPECIES_TRAITS } from './data.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
@@ -27,11 +28,11 @@ export function takeDamage(c, amount, { critical = false, ignoreArmor = false } 
   return { data: next, vitalityLost, woundsLost, stopped: through - woundsLost, saveDC: woundsLost && next.wounds.current >= 0 ? 5 + woundsLost : 0 };
 }
 
-// Per hour: vitality equal to character level. Per full day: 1 wound point. Wookiees heal twice as fast.
+// Per hour: vitality equal to character level. Per full day: 1 wound point. Wookiees and Abyssins heal twice as fast.
 export function rest(c, hours) {
   const next = clone(c);
   const out = calculate(c);
-  const speed = c.species === 'Wookiee' ? 2 : 1;
+  const speed = SPECIES_TRAITS[c.species]?.fastHeal ? 2 : 1;
   const time = Math.max(0, num(hours));
   if (num(c.wounds.current) < 0) return { data: next, vitality: 0, wounds: 0 }; // needs treatment first
   const heal = (now, top, by) => Math.max(now, Math.min(top, now + by));

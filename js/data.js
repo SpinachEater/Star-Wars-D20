@@ -1,43 +1,9 @@
 // Reference tables for the automatic parts of the sheet: names and numbers only.
 
-// ---------- species (chapter two) ----------
+import { EXTRA_PRESTIGE } from './classes.js';
 
-// A bonus is [target, amount]. Targets: fort, ref, will, init, defense, or a skill name;
-// "Knowledge:wilderness" only fits a Knowledge row whose specialty contains that word.
-const species = (bonuses = [], more = {}) => ({ size: 'Medium', speed: 10, feats: [], notes: [], bonuses, ...more });
-const basic = (own) => [[own, true], ['Basic', true]];
-
-export const SPECIES_TRAITS = {
-  Human: species([], { languages: [['Basic', true]], notes: ['One extra feat at 1st level; 4 extra skill points at 1st level and 1 more each level after.'] }),
-  Bothan: species([['Gather Information', 2], ['Spot', 2]], { languages: basic('Bothese') }),
-  Cerean: species([['init', 2]], { languages: basic('Cerean') }),
-  Duros: species([], { feats: ['Spacer'], languages: basic('Durese') }),
-  Ewok: species([['Hide', 4]], {
-    size: 'Small', speed: 6, feats: ['Alertness', 'Weapon Group Proficiency (primitive weapons)', 'Weapon Group Proficiency (simple weapons)'],
-    replacesWeaponFeats: true, languages: [['Ewokese', false]],
-  }),
-  Gamorrean: species([['fort', 2]], {
-    feats: ['Power Attack', 'Weapon Group Proficiency (primitive weapons)', 'Weapon Group Proficiency (simple weapons)'],
-    replacesWeaponFeats: true, languages: [['Gamorrean', false]],
-  }),
-  Gungan: species([['Swim', 4], ['Listen', 2], ['ref', 1]], { languages: basic('Gungan'), notes: ['Low-light vision.', 'Holds breath for 25 × Constitution rounds.'] }),
-  Ithorian: species([['Knowledge:wilderness', 2], ['Survival', 4], ['will', 1]], { languages: basic('Ithorese') }),
-  'Kel Dor': species([], { languages: basic('Kel Dor'), notes: ['Low-light vision.', 'Needs a breath mask and goggles away from home.'] }),
-  'Mon Calamari': species([['Swim', 4]], {
-    languages: basic('Mon Calamarian'),
-    notes: ['+4 on one Craft skill of your choice: enter it in that skill\'s Misc.', 'Will saves +1 in moist places, −1 in dry ones.', 'Low-light vision. Breathes underwater.'],
-  }),
-  Quarren: species([['Swim', 4]], { languages: basic('Quarrenese'), notes: ['Breathes underwater.'] }),
-  Rodian: species([['Listen', 2], ['Search', 2], ['Spot', 2]], { feats: ['Track'], languages: basic('Rodese') }),
-  Sullustan: species([['Climb', 2], ['Listen', 2]], { languages: basic('Sullustese'), notes: ['Darkvision 20 m.'] }),
-  Trandoshan: species([['defense', 1]], { languages: basic('Dosh'), notes: ['Darkvision 20 m.'] }),
-  "Twi'lek": species([['fort', 1]], { languages: [...basic('Ryl'), ['Lekku', false]], notes: ['Low-light vision.'] }),
-  Wookiee: species([['Climb', 2], ['Intimidate', 4]], {
-    languages: [['Shyriiwook', true], ['Basic (understands and reads, cannot speak)', true]],
-    notes: ['Rage: +4 Strength, +2 vitality per level, +2 Fortitude and Will, −2 Defense for 5 + Con modifier rounds, then fatigued.', 'Recovers vitality and wounds at twice the normal rate.'],
-  }),
-  Zabrak: species([['fort', 2], ['will', 2]], { languages: basic('Zabrak') }),
-};
+export { SPECIES, SPECIES_TRAITS } from './species.js';
+export { CLASS_ABILITIES, ARCHETYPES, abilityNote } from './classes.js';
 
 // ---------- feats (chapter five) ----------
 
@@ -191,7 +157,8 @@ const due = (kind, ...levels) => levels.map((l) => [l, kind]);
 const list = (text) => text.split(', ');
 
 // saves: [fort, ref, will]. gives: feats received at a level. due: feats to choose at a level.
-// needs: bab, rep, dsp, skills, feats, any (one of), jedi (levels), darkRanks, gm (for the GM to judge).
+// needs: bab, will (base save), rep, dsp, skills, eitherSkill, feats, any (one of), groups (weapon groups), species, speaks,
+// jedi (levels), classes, darkRanks, gm (for the GM to judge).
 const pc = (die, points, bab, saves, def, rep, skills, needs, more = {}) => ({
   prestige: true, die, points, bab, fort: saves[0], ref: saves[1], will: saves[2], def, rep, skills: list(skills), needs, gives: [], due: [], ...more,
 });
@@ -265,6 +232,7 @@ export const PRESTIGE = {
     'Climb, Computer Use, Craft, Intimidate, Jump, Knowledge, Profession, Swim, Tumble',
     { bab: 4, skills: { Battlemind: 6, 'Knowledge:sith': 4, Intimidate: 6, 'Read/Write Language:sith': 1 }, darkRanks: 4, feats: ['Force-Sensitive', 'Alter', 'Control'], any: ['Exotic Weapon Proficiency (Sith sword)', 'Exotic Weapon Proficiency (lightsaber)'], rep: 1, dsp: 6 },
     { ...FORCE, gives: [[3, 'Sense']], due: due(BONUS, 2, 4, 6, 8, 10), saber: [3, 6, 10] }),
+  ...EXTRA_PRESTIGE,
 };
 
 // Skill points per level before Intelligence, for the ordinary classes
@@ -287,7 +255,7 @@ export const CLASS_DUE = {
   'Jedi Guardian': [...due(TRAIN, 1, 3, 4), ...due(BONUS, 2, 8, 12, 18)],
 };
 export const KNIGHT_FEAT = KNIGHT; // once, when all Jedi levels together reach 7
-export const JEDI_CLASSES = new Set(['Jedi Consular', 'Jedi Guardian', 'Jedi Ace', 'Jedi Investigator', 'Jedi Master']);
+export const JEDI_CLASSES = new Set(['Jedi Consular', 'Jedi Guardian', 'Jedi Ace', 'Jedi Investigator', 'Jedi Master', 'Jedi Healer', 'Jedi Instructor', 'Jedi Scholar', 'Jedi Weapon Master']);
 export const SITH_CLASSES = new Set(['Sith Acolyte', 'Sith Warrior', 'Sith Lord']);
 
 const feats = (...names) => ({ feats: names });

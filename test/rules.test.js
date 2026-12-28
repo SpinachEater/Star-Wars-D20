@@ -4,7 +4,7 @@ import * as R from '../js/rules.js';
 import * as L from '../js/levels.js';
 import * as H from '../js/health.js';
 import * as F from '../js/fight.js';
-import { SPECIES_TRAITS, FEAT_BONUSES, CLASS_FEATS, WEAPONS, ARMOR, WEAPON_GROUPS, PRESTIGE, FEAT_NEEDS } from '../js/data.js';
+import { SPECIES_TRAITS, FEAT_BONUSES, CLASS_FEATS, WEAPONS, ARMOR, WEAPON_GROUPS, PRESTIGE, FEAT_NEEDS, CLASS_DUE, CLASS_ABILITIES, ARCHETYPES, abilityNote } from '../js/data.js';
 
 const hero = (over = {}) => ({ ...R.newCharacter('Test'), ...over });
 const withScores = (scores) => {
@@ -131,7 +131,7 @@ test('files: gaps are filled, junk is refused, nothing is lost', () => {
 test('species: traits exist for every species and names match real skills', () => {
   assert.deepEqual(Object.keys(SPECIES_TRAITS).sort(), Object.keys(R.SPECIES).sort());
   for (const t of Object.values(SPECIES_TRAITS)) for (const [to] of t.bonuses) {
-    assert.ok(['fort', 'ref', 'will', 'init', 'defense'].includes(to) || R.getSkill(to.split(':')[0]), to);
+    assert.ok(['fort', 'ref', 'will', 'init', 'defense', 'melee', 'ranged'].includes(to) || R.getSkill(to.split(':')[0]), to);
   }
 });
 
@@ -152,7 +152,7 @@ test('species: a Knowledge bonus needs the right specialty', () => {
   const c = hero({ species: 'Ithorian' });
   c.skills.find((s) => s.name === 'Knowledge').spec = 'Wilderness lore';
   const out = R.calculate(c);
-  assert.deepEqual(out.skills.filter((_, i) => c.skills[i].name === 'Knowledge').map((s) => s.bonus), [2, 0]);
+  assert.deepEqual(out.skills.filter((_, i) => c.skills[i].name === 'Knowledge').map((s) => s.bonus), [4, 0]);
 });
 
 test('species: ability adjustments are added only when asked', () => {
@@ -303,9 +303,10 @@ test('armor: filling in from the book', () => {
 // ---------- 4. prestige classes ----------
 
 test('prestige: tables are complete and every name is real', () => {
-  assert.equal(Object.keys(PRESTIGE).length, 16);
+  assert.equal(Object.keys(PRESTIGE).length, 68);
   for (const [n, p] of Object.entries(PRESTIGE)) {
-    const levels = n === 'Jedi Ace' || n === 'Jedi Investigator' ? 5 : 10;
+    const levels = p.bab.length;
+    assert.ok(levels === 10 || levels === 5, n);
     for (const k of ['bab', 'fort', 'ref', 'will', 'def', 'rep']) {
       assert.equal(p[k].length, levels, `${n} ${k}`);
       p[k].forEach((v, i) => assert.ok(i === 0 || (v - p[k][i - 1] >= 0 && v - p[k][i - 1] <= 1), `${n} ${k} ${i}`));
@@ -511,7 +512,8 @@ test('new character: every species and class combination opens without problems'
   for (const species of Object.keys(R.SPECIES)) for (const className of Object.keys(R.CLASSES)) {
     const c = L.createCharacter({ name: 'x', species, className, scores });
     const out = R.calculate(c);
-    assert.deepEqual(out.notes, [], `${species} ${className}`);
+    if (SPECIES_TRAITS[species].forceBlind && R.CLASSES[className].force) assert.equal(out.notes.length, 1, species);
+    else assert.deepEqual(out.notes, [], `${species} ${className}`);
     assert.ok(out.due.length >= 1 && out.points.left > 0 && c.vitality.current === out.vitality);
   }
 });
@@ -678,4 +680,139 @@ test('speed: small species and armor typed by hand', () => {
   assert.equal(R.calculate(c).speed, 6);
   c.gear = [{ name: 'Statue', qty: 1, weight: 500 }];
   assert.deepEqual([R.calculate(c).speed, R.calculate(c).run], [2, 0]);
+});
+
+// ---------- 16. species from the extra books ----------
+
+test('more species: names, sizes, speeds, feats and choices are all known', () => {
+  assert.ok(Object.keys(R.SPECIES).length > 200);
+  for (const [n, t] of Object.entries(SPECIES_TRAITS)) {
+    assert.ok(t.size in R.SIZES && t.speed > 0, n);
+    assert.match(R.SPECIES[n], /^(none|[+-]\d+ (Str|Dex|Con|Int|Wis|Cha)(, [+-]\d+ (Str|Dex|Con|Int|Wis|Cha))*)$/, n);
+    for (const f of t.feats) assert.ok(R.FEATS.includes(R.readFeat(f).name), `${n}: ${f}`);
+    for (const f of [t.choose || []].flat()) assert.ok(f === 'Feat' || R.FEATS.includes(f), `${n}: ${f}`);
+    for (const s of t.classSkills || []) assert.ok(R.getSkill(s), n);
+    for (const [, amount] of t.bonuses) assert.ok(Number.isInteger(amount), n);
+  }
+});
+
+test('more species: attack bonuses, natural armor, size and quick healing', () => {
+  const at = (species) => R.calculate(hero({ species, size: SPECIES_TRAITS[species].size }));
+  assert.equal(at('Abyssin').attack.ranged.total, -1);
+  assert.equal(at('Iotran').attack.melee.total, 1);
+  assert.equal(at("T'surr (male)").attack.ranged.total, 0); // +1 and Large
+  assert.equal(at('Sauvax').defense, at('Human').defense + 4);
+  const c = hero({ species: 'Abyssin', vitality: { max: 20, current: 0 }, classes: [{ name: 'Scout', level: 3 }] });
+  assert.equal(H.rest(c, 1).vitality, 6);
+});
+
+test('more species: Intimidate with Strength, species class skills and Human-like extras', () => {
+  const c = hero({ species: 'Houk' });
+  c.abilities.str.score = 18;
+  assert.equal(skill(c, R.calculate(c), 'Intimidate').total, 4);
+  const z = hero({ species: 'Zeltron', classes: [{ name: 'Soldier', level: 1 }] });
+  assert.equal(skill(z, R.calculate(z), 'Entertain').isClass, true);
+  assert.equal(L.rankPrice(z, R.calculate(z), 'skills', z.skills.findIndex((s) => s.name === 'Entertain'), 'Soldier').step, 1);
+  assert.equal(R.dueFeats(hero({ species: 'Vorzydiak' }), 1).length, R.dueFeats(hero({ species: 'Human' }), 1).length);
+  assert.equal(R.dueFeats(hero({ species: 'Krish' }), 1).find((d) => d.from === 'Krish').names.length, 7);
+});
+
+test('more species: natural weapons, Force sight, more money, no Force', () => {
+  const scores = { str: 14, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
+  const c = L.createCharacter({ species: 'Barabel', className: 'Soldier', scores });
+  const out = R.calculate(c);
+  assert.deepEqual(out.weapons.map((x) => [x.text, x.damage]), [['+4', '1d6+3'], ['+4', '1d6+3'], ['+4', '1d6+3']]);
+  assert.ok(!out.feats.some((f) => f.name === 'Weapon Group Proficiency' && /rifles/.test(f.detail)));
+  const feats = (className) => R.grantedFeats(L.createCharacter({ species: 'Miraluka', className, scores })).map((f) => f.name);
+  assert.ok(feats('Jedi Consular').includes('Sense') && !feats('Scout').includes('Sense'));
+  assert.equal(L.startMoney({ species: 'Koorivar', className: 'Noble' }).dice, 2);
+  assert.equal(L.startMoney({ species: 'Human', className: 'Noble' }).dice, 1);
+});
+
+// ---------- 17. prestige classes from the extra books ----------
+
+test('more prestige classes: rows read off the books', () => {
+  const at = (name, level) => { const r = R.classRow({ name, level }); return [r.bab, r.fort, r.ref, r.will, r.def, r.rep]; };
+  assert.deepEqual(at('Martial Arts Master', 10), [10, 5, 7, 5, 7, 4]);
+  assert.deepEqual(at('Spirit Master', 9), [4, 4, 3, 6, 3, 3]);
+  assert.deepEqual(at('Findsman', 7), [7, 4, 3, 4, 4, 1]);
+  assert.deepEqual(at('Mystic Agent', 8), [6, 3, 3, 5, 5, 1]);
+  assert.deepEqual(at('Naval Officer', 6), [4, 3, 3, 5, 3, 4]);
+  assert.deepEqual(at('Noghri Bodyguard', 5), [5, 3, 3, 2, 4, 3]);
+  assert.deepEqual(at('First-Contact Specialist', 4), [2, 1, 2, 3, 1, 2]);
+});
+
+test('more prestige classes: species, droid, Will save, language and Force needs', () => {
+  const check = (c, name) => Object.fromEntries(R.checkPrestige(c, R.calculate(c), name).map((l) => [l.text, l.ok]));
+  assert.equal(check(hero({ species: 'Kel Dor' }), 'Baran Do Sage')['species Kel Dor'], true);
+  assert.equal(check(hero({ species: 'Human' }), 'Baran Do Sage')['species Kel Dor'], false);
+  assert.equal(check(hero(), 'Berserker Droid')['Is a droid'], null);
+  assert.equal(check(hero({ classes: [{ name: 'Noble', level: 4 }] }), 'Priest')['base Will save +4'], true);
+  assert.equal(check(hero({ classes: [{ name: 'Noble', level: 3 }] }), 'Priest')['base Will save +4'], false);
+  assert.equal(check(hero({ languages: [{ name: 'Huttese', literate: false }] }), 'Crime Broker')['speaks Huttese'], true);
+  assert.equal(check(hero({ classes: [{ name: 'Jedi Guardian', level: 1 }] }), 'Spirit Master')['no Jedi levels'], false);
+  assert.ok(!('Telepathy 9 ranks' in check(hero({ species: 'Celegian' }), 'Telepath')));
+  assert.equal(check(hero(), 'Telepath')['Telepathy 9 ranks'], false);
+  for (const name of Object.keys(PRESTIGE)) for (const [text, ok] of Object.entries(check(hero(), name))) assert.ok(text && [true, false, null].includes(ok), `${name}: ${text}`);
+});
+
+test('more prestige classes: feats, Force levels and lightsaber damage', () => {
+  const c = hero({ classes: [{ name: 'Jedi Guardian', level: 5 }, { name: 'Jedi Weapon Master', level: 5 }] });
+  const out = R.calculate(c);
+  assert.deepEqual([out.forceLevel, out.saberDice, out.multiclass], [10, 3, 0]);
+  assert.equal(out.due.filter((d) => d.from.startsWith('Jedi Weapon Master')).length, 2);
+  assert.ok(R.grantedFeats(hero({ classes: [{ name: 'Scout', level: 5 }, { name: 'Findsman', level: 1 }] })).some((f) => f.name === 'Armor Proficiency (medium)'));
+});
+
+// ---------- 18. class abilities and archetypes ----------
+
+test('abilities: every class has a list that fits its levels, feats and lightsaber dice', () => {
+  for (const [name, def] of Object.entries({ ...R.CLASSES, ...PRESTIGE })) {
+    const all = CLASS_ABILITIES[name];
+    assert.ok(all?.length, name);
+    for (const [level, text] of all) assert.ok(level >= 1 && level <= def.bab.length && /^[A-Z]/.test(text), `${name}: ${text}`);
+    const levels = (list, kind) => list.filter(([, a]) => a === kind).map(([l]) => l);
+    const due = CLASS_DUE[name] || PRESTIGE[name].due;
+    // Some feats hide behind a name of their own, such as High Inquisitor or Sith secrets.
+    const feats = all.filter(([, a]) => a === 'Bonus feat' || /bonus.* feat/i.test(abilityNote(a) || '')).map(([l]) => l);
+    for (const l of levels(due, 'Bonus feat')) assert.ok(feats.includes(l), `${name} ${l}`);
+    for (const l of levels(all, 'Bonus feat')) assert.ok(levels(due, 'Bonus feat').includes(l), `${name} ${l}`);
+    if (!/Devotee/.test(name)) assert.deepEqual(levels(all, 'Skill Emphasis'), levels(due, 'Skill Emphasis'), name);
+  }
+  assert.equal(abilityNote('Jury-rig +4'), abilityNote('Jury-rig +2'));
+  assert.ok(abilityNote('Lucky (2/day)') && abilityNote('Deflect (attack −3)') && abilityNote("Uncanny dodge (can't be flanked)"));
+  const { list } = R.abilityList(hero({ classes: [{ name: 'Fringer', level: 3 }] }))[0];
+  assert.deepEqual(list.filter((a) => a.got).map((a) => a.name), ['Bonus feat', 'Bonus class skill', 'Barter', 'Jury-rig +2']);
+});
+
+test('archetypes: paths are 20 real levels and every swap replaces something real', () => {
+  assert.equal(Object.keys(ARCHETYPES).length, 11);
+  for (const [name, a] of Object.entries(ARCHETYPES)) {
+    assert.equal(a.path.length, 20, name);
+    assert.equal(a.variants.length, 3, name);
+    const levels = {};
+    for (const cls of a.path) levels[cls] = (levels[cls] || 0) + 1;
+    for (const [cls, n] of Object.entries(levels)) assert.ok(n <= (R.CLASSES[cls] || PRESTIGE[cls]).bab.length, `${name}: ${cls}`);
+    for (const v of a.variants) assert.ok(levels[v.cls] && (!v.drops || CLASS_ABILITIES[v.cls].some(([, t]) => t.startsWith(v.drops))), `${name}: ${v.name}`);
+  }
+});
+
+test('archetypes: next class, swapped abilities, bonuses, feats and free choices', () => {
+  const pick = (archetype, classes, ...names) => hero({ archetype, classes, variants: names.map((name) => ({ name })) });
+  assert.equal(R.nextInArchetype(pick('Demagogue', [{ name: 'Noble', level: 3 }])), 'Scout');
+  assert.equal(R.nextInArchetype(pick('Demagogue', [{ name: 'Scout', level: 3 }])), null);
+  assert.equal(L.levelPlan(pick('Demagogue', [{ name: 'Noble', level: 3 }]), 'Scout').level, 4);
+  const adept = pick('Spirit Adept', [{ name: 'Force Adept', level: 1 }, { name: 'Fringer', level: 6 }], 'Second Sight');
+  const at = adept.forceSkills.findIndex((s) => s.name === 'See Force');
+  assert.equal(R.calculate(adept).forceSkills[at].bonus, 4);
+  assert.deepEqual(R.abilityList(adept)[1].list.filter((a) => a.by).map((a) => [a.name, a.by])[0], ['Second Sight', 'Jury-rig +2']);
+  const prowler = pick('Prowler', [{ name: 'Scoundrel', level: 9 }], 'Confidence');
+  assert.equal(R.calculate(prowler).bonus.will.total, 2);
+  assert.equal(R.calculate({ ...prowler, auto: false }).bonus.will.total, 0);
+  const due = (...names) => R.dueFeats(pick('Scrounger', [{ name: 'Fringer', level: 7 }], ...names), 7).filter((d) => d.from.startsWith('Fringer')).map((d) => d.from);
+  assert.deepEqual([due(), due('Scrounging')], [['Fringer 1', 'Fringer 7'], ['Fringer 7']]);
+  const officer = pick('Imperial Officer', [{ name: 'Noble', level: 2 }, { name: 'Soldier', level: 1 }], 'War Games');
+  assert.ok(!R.grantedFeats(officer).some((f) => f.name.startsWith('Armor')));
+  assert.ok(R.grantedFeats(pick('Rebel Officer', [{ name: 'Soldier', level: 4 }, { name: 'Noble', level: 1 }], 'Rebel Training')).some((f) => f.name === 'Rebel Training'));
+  assert.deepEqual(R.normalize(JSON.parse(JSON.stringify(officer))), officer);
 });

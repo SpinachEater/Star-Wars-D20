@@ -1,6 +1,6 @@
 // Gaining a level, worked out on a copy of the sheet. No DOM in here.
 import * as R from './rules.js';
-import { KNIGHT_FEATS, TRAINING_FEATS, JEDI_CLASSES, SPECIES_TRAITS, SCORE_COST } from './data.js';
+import { KNIGHT_FEATS, TRAINING_FEATS, JEDI_CLASSES, SPECIES_TRAITS, SCORE_COST, START_CREDITS } from './data.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 export const dieSize = (row) => Number((R.findClass(row)?.die || 'd8').slice(1));
@@ -47,8 +47,7 @@ export function levelPlan(c, className) {
 export function feature(kind) {
   if (kind.startsWith('Force training')) return { names: TRAINING_FEATS };
   if (kind === 'Knight feat') return { names: KNIGHT_FEATS };
-  if (['Skill Emphasis', 'Weapon Focus', 'Exotic Weapon Proficiency'].includes(kind)) return { name: kind };
-  return {};
+  return R.FEATS.includes(kind) ? { name: kind } : {};
 }
 
 // Adds a chosen feat to the right list.
@@ -63,7 +62,7 @@ export function rankPrice(c, out, path, i, className) {
   const calc = out[path][i];
   if (path === 'forceSkills') return { step: calc.isClass ? 1 : 0.5, max: calc.max, closed: !!calc.locked };
   const info = R.getSkill(row.name);
-  const inClass = row.cls ? row.cls === 'class' : !!info && R.isClassSkill(className, info);
+  const inClass = row.cls ? row.cls === 'class' : !!info && (R.isClassSkill(className, info) || !!SPECIES_TRAITS[c.species]?.classSkills?.includes(row.name));
   return { step: inClass ? 1 : 0.5, max: calc.max, closed: false };
 }
 export const pointsSpent = (c, out, added, className) => Object.entries(added).reduce((t, [key, points]) => {
@@ -107,6 +106,9 @@ export function levelUp(c, choice) {
 
 // ---------- a new character ----------
 
+// Starting money is dice d sides × times; some species roll one more die.
+export const startMoney = (choice) => ({ dice: SPECIES_TRAITS[choice.species].wealthy ? 2 : 1, sides: START_CREDITS[choice.className][0], times: START_CREDITS[choice.className][1] });
+
 export const scoreCost = (scores) => Object.values(scores).reduce((t, v) => t + (SCORE_COST[v] ?? NaN), 0);
 // The book allows a complete reroll when the modifiers add up to 0 or less, or nothing is above 13.
 export const mayReroll = (scores) => scores.reduce((t, v) => t + R.abilityMod(v), 0) <= 0 || Math.max(...scores) <= 13;
@@ -120,6 +122,7 @@ export function startCharacter(choice) {
   c.size = traits.size;
   c.speed = traits.speed;
   c.languages = traits.languages.map(([name, literate]) => ({ name, literate }));
+  c.weapons = R.naturalWeapons(choice.species);
   c.classes = [{ name: choice.className, level: 1 }];
   for (const [k, v] of Object.entries(choice.scores)) c.abilities[k].score = v;
   return c;
