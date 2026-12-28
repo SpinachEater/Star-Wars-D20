@@ -1,14 +1,16 @@
 rules_version = '2';
 
-// Paste this into Firebase console > Firestore > Rules, after replacing OWNER_EMAIL with your
-// Google address. Make that change in the console only: this file is in a public repository.
+// Paste this into Firebase console > Firestore > Rules, after replacing OWNER_EMAIL and
+// PLAYER_EMAIL with the Google addresses that may use the page (add more, separated by commas).
+// Each person only reaches their own sheets. Make that change in the console only: this file is
+// in a public repository.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{uid}/sheets/{sheetId} {
       function isOwner() {
         return request.auth != null
           && request.auth.uid == uid
-          && request.auth.token.email == 'OWNER_EMAIL'
+          && request.auth.token.email in ['OWNER_EMAIL', 'PLAYER_EMAIL']
           && request.auth.token.email_verified == true;
       }
       function versionPath(n) {

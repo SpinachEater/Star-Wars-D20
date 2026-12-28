@@ -25,12 +25,14 @@ saved only in the browser.
 3. Authentication > Settings > Authorized domains: add the domain that serves the page,
    for example `spinacheater.github.io`.
 4. Firestore: create a database in **production mode**. Its location cannot be changed later.
-5. Firestore > Rules: paste in `firestore.rules`, replace `OWNER_EMAIL` with your Google address, publish.
-   Do that in the console only, so the address stays out of this repository.
+5. Firestore > Rules: paste in `firestore.rules`, replace the addresses in the list with the
+   Google addresses that may use the page, publish.
+   Do that in the console only, so the addresses stay out of this repository.
 6. Project settings > Your apps: register a web app and copy its config into `js/config.js`.
 
-The config is not a secret. The rules are what keep the sheets private: only the owner's Google account
-can read or write, and nobody can delete a sheet or alter a saved version from the page.
+The config is not a secret. The rules are what keep the sheets private: only the Google accounts
+in the list can use the page, each one reaches only its own sheets, and nobody can
+delete a sheet or alter a saved version from the page.
 
 ## Work on it
 
