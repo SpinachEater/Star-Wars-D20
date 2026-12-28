@@ -629,11 +629,14 @@ export function calculate(c) {
     const top = forceLevel ? out.maxForceRanks : info?.feat === 'Force-Sensitive' || !info ? out.maxRanks : out.maxForceRanks;
     const max = isClass ? top.class : top.cross;
     const extra = book.total(fitsSkill(s));
+    // Every Force skill needs its feat, even untrained; Alter, Control and Sense also need a Force-user level.
+    const locked = !info ? '' : !has('Force-Sensitive') ? 'Force-Sensitive' : !has(info.feat) ? info.feat : info.feat !== 'Force-Sensitive' && !forceLevel ? 'a Force-user level' : '';
+    if (locked && ranks > 0) out.notes.push(`${s.name} has ranks but needs ${locked === 'a Force-user level' ? locked : `the ${locked} feat`} to be used.`);
     return {
-      bonus: extra.total, why: extra.why,
+      bonus: extra.total, why: extra.why, locked,
       ability, isClass, max, mod: mod(ability),
-      usable: ranks >= 1 || (info ? info.untrained : true),
-      over: sum.level > 0 && ranks > max,
+      usable: !locked && (ranks >= 1 || (info ? info.untrained : true)),
+      over: sum.level > 0 && (ranks > max || (!!locked && ranks > 0)),
       total: Math.floor(ranks) + mod(ability) + extra.total + num(s.misc),
     };
   });

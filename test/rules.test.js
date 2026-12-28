@@ -427,3 +427,21 @@ test('prestige requirements: Sith and dark side', () => {
   assert.equal(ok('dark side points at least equal'), true);
   assert.equal(ok('Alter'), false);
 });
+
+// ---------- 8. Force skill access ----------
+
+test('Force skills: closed without the feat', () => {
+  const force = (c, n) => R.calculate(c).forceSkills[c.forceSkills.findIndex((s) => s.name === n)];
+  const c = hero({ classes: [{ name: 'Fringer', level: 1 }] });
+  assert.deepEqual([force(c, 'Empathy').usable, force(c, 'Empathy').locked], [false, 'Force-Sensitive']);
+  c.feats = [feat('Force-Sensitive')];
+  assert.equal(force(c, 'Empathy').usable, true);
+  assert.equal(force(c, 'Friendship').usable, false); // trained only
+  c.forceFeats = [feat('Alter')];
+  assert.equal(force(c, 'Move Object').locked, 'a Force-user level');
+  c.classes = [{ name: 'Jedi Guardian', level: 1 }];
+  assert.equal(force(c, 'Move Object').usable, true);
+  assert.equal(force(c, 'Fear').locked, 'Sense');
+  c.forceSkills.find((s) => s.name === 'Fear').ranks = 1;
+  assert.ok(R.calculate(c).notes.some((n) => n.includes('Sense feat')));
+});

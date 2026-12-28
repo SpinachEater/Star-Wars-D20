@@ -575,7 +575,8 @@ function skillTable(path, title, force) {
       const r = result(c, i);
       if (!r) return;
       el.className = `${r.isClass ? 'cls' : ''} ${r.over ? 'over' : ''}`;
-      el.title = r.over ? `More than the maximum of ${r.max} ranks` : '';
+      el.title = r.locked ? `Needs ${r.locked}` : r.over ? `More than the maximum of ${r.max} ranks` : '';
+      el.classList.toggle('locked', !!r.locked);
     });
   });
   const max = out((c) => { const m = force ? c.maxForceRanks : c.maxRanks; return `Maximum ranks: ${m.class} class, ${m.cross} cross-class`; });
@@ -595,7 +596,7 @@ function skillTable(path, title, force) {
     labelled('Adjust earned', number('skillPointsMisc', 'Adjust skill points earned')),
     h('p', { class: 'hint' }, 'Worked out from your classes in the order listed and your Intelligence now, Force skills included. Cross-class ranks cost 2.',
       sheet.data.classes.length > 1 && ' Ranks bought while levelling in a class that does not have the skill also cost 2, which is not counted here.'));
-  return panel(title, `skills ${path}`, budget, h('p', { class: 'hint' }, max, '. Class skills are bold; – means it needs a rank first.'),
+  return panel(title, `skills ${path}`, budget, h('p', { class: 'hint' }, max, force ? '. – means you cannot use it yet: it needs the feat shown beside it, or a rank first.' : '. Class skills are bold; – means it needs a rank first.'),
     h('div', { class: 'scroll' }, h('table', {}, th('Skill', 'Key', 'Class', 'Ranks', 'Mod.', 'Bonus', 'Misc.', 'Total', ''), h('tbody', {}, rows))),
     pick);
 }

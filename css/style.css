@@ -94,6 +94,7 @@ output[title]:not([title='']) { text-decoration: underline dotted; text-underlin
 .skills input, .skills select { padding: .15rem .25rem; min-height: 28px; }
 .skills tr.cls th > span { font-weight: 700; }
 .skills tr.over { background: #fbe5e1; } .skills tr.over td:nth-child(4) input { border-color: var(--bad); }
+.skills tr.locked th { color: var(--muted); }
 .skills abbr { text-decoration: none; color: var(--bad); }
 .notes p { margin: .5rem 0 0; color: var(--accent); }
 .force > summary { cursor: pointer; background: var(--paper); border-radius: 8px; padding: .7rem .8rem; font-weight: 700; }
