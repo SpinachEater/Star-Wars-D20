@@ -491,11 +491,6 @@ function details() {
       labelled('Size', field('size', { options: Object.keys(R.SIZES) })),
       labelled('Species adjustments', field('speciesInScores', { options: [[true, 'Already in my scores'], [false, 'Add them for me']], parse: (v) => v === 'true' }), 'wide'),
       ['age', 'gender', 'height', 'weight', 'eyes', 'hair', 'skin'].map((k) => text(k, k[0].toUpperCase() + k.slice(1)))),
-    live(h('p', { class: 'hint traits' }), (el) => {
-      const t = SPECIES_TRAITS[sheet.data.species];
-      el.textContent = t ? [t.feats.length ? `Bonus feats: ${t.feats.join(', ')}.` : '', ...t.notes].join(' ').trim() : '';
-      el.hidden = !el.textContent;
-    }),
     live(h('button', { type: 'button', class: 'quiet', onclick: () => {
       const has = sheet.data.weapons.map((w) => w.name);
       sheet.data.weapons.push(...R.naturalWeapons(sheet.data.species).filter((w) => !has.includes(w.name)));
@@ -614,23 +609,43 @@ function droid() {
   (el) => { el.hidden = !isDroid(sheet.data); });
 }
 
-// The sidebar at the left: choices about future levels that are not needed during play.
-const plannerOpen = () => layout.folded.planner === false;
-function showPlanner(open) {
-  fold('planner', !open);
-  $('#planner').hidden = !open;
-  $('#planner-button').hidden = open;
-  (open ? $('#planner select') : $('#planner-button')).focus({ preventScroll: true });
+// Sidebars, each opened by a tab on the edge of the screen: future class choices at the left, the species at the right.
+// One is open at a time, so the sheet between them keeps its room.
+const SIDES = ['planner', 'traits'];
+const sideOpen = (id) => layout.folded[id] === false;
+function showSide(id, open) {
+  for (const x of SIDES) {
+    const on = x === id && open;
+    fold(x, !on);
+    $(`#${x}`).hidden = !on;
+    $(`#${x}-button`).hidden = on;
+  }
+  (open ? $(`#${id} select, #${id} .x`) : $(`#${id}-button`)).focus({ preventScroll: true });
 }
+const sideTab = (id, title, hint) => h('button', { type: 'button', id: `${id}-button`, class: 'side-tab', hidden: sideOpen(id), title: hint, onclick: () => showSide(id, true) }, title);
+const sidebar = (id, title, ...content) => h('aside', { id, class: 'side', 'aria-label': title, hidden: !sideOpen(id) },
+  h('h2', {}, title),
+  act('\u00d7', () => showSide(id, false), { class: 'x', 'aria-label': `Close ${title}`, title: 'Close' }),
+  content);
+
+function speciesTraits() {
+  return sidebar('traits', 'Species traits', live(h('div', {}), (el) => {
+    const { species } = sheet.data;
+    const t = SPECIES_TRAITS[species];
+    const list = (title, items) => (items?.length ? [h('h3', {}, title), h('ul', {}, items.map((x) => h('li', {}, x)))] : []);
+    const lines = [...list('Bonus feats', t?.feats), ...list('Traits', t?.notes)];
+    el.replaceChildren(h('p', {}, h('b', {}, species || 'No species yet')),
+      ...(lines.length ? lines : [h('p', { class: 'hint' }, species ? 'The sheet has no bonus feats or traits for this species.' : 'Pick a species in Character details to see its bonus feats and traits.')]));
+  }));
+}
+
 function planner() {
-  return h('aside', { id: 'planner', 'aria-label': 'Class planner', hidden: !plannerOpen() },
-    h('h2', {}, 'Class planner'),
-    act('\u00d7', () => showPlanner(false), { class: 'x', 'aria-label': 'Close the class planner', title: 'Close' }),
+  return sidebar('planner', 'Class planner',
     archetype(), goal());
 }
 // What was picked there, in one line under the classes.
 function planLine() {
-  return live(act('', () => showPlanner(true), { class: 'plan', title: 'Open the class planner' }), (el, c) => {
+  return live(act('', () => showSide('planner', true), { class: 'plan', title: 'Open the class planner' }), (el, c) => {
     const { archetype: a, goal: g } = sheet.data;
     const missing = PRESTIGE[g] ? R.checkPrestige(sheet.data, c, g).filter((l) => l.ok === false).length : 0;
     el.textContent = [a && `Archetype: ${a}.`, g && `Aiming for ${g}: ${missing ? `${missing} still missing` : 'nothing missing that the sheet can check'}.`].filter(Boolean).join(' ');
@@ -1388,9 +1403,11 @@ function drawSheet() {
   const top = module('top', panel('Character', 'top-box', h('div', { class: 'columns top' }, module('classes', classes()), identity(), module('details', details()))));
   live(top.querySelector('.fold'), (el, c) => { el.dataset.who = [sheet.data.name || 'Unnamed character', sheet.data.species, `level ${c.level}`].filter(Boolean).join(', '); });
   const zone = (name, cls = '') => h('div', { class: `col ${cls}`, 'data-zone': name });
-  main.replaceChildren(h('button', { type: 'button', id: 'planner-button', hidden: plannerOpen(), title: 'Archetype and prestige class requirements', onclick: () => showPlanner(true) }, 'Class planner'),
+  main.replaceChildren(h('div', { class: 'side-tabs' },
+    sideTab('planner', 'Class planner', 'Archetype and prestige class requirements'),
+    sideTab('traits', 'Species traits', 'Bonus feats and traits of the species')),
     h('fieldset', { class: 'sheet', disabled: !!sheet.viewing },
-    planner(),
+    planner(), speciesTraits(),
     top,
     zone('over', 'across'),
     h('div', { class: 'columns' }, zone('left'), zone('right')),

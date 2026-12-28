@@ -41,8 +41,8 @@ h1 { letter-spacing: .1em; }
 button { background: #1b2937; }
 button:hover:not(:disabled) { background: #24374a; border-color: var(--accent); }
 button.quiet, .x, button.quiet:hover:not(:disabled) { background: none; }
-button.primary, #bar button.primary, #planner-button { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
-button.primary:hover:not(:disabled), #planner-button:hover:not(:disabled) { background: #ffe785; border-color: #ffe785; }
+button.primary, #bar button.primary, .side-tab { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
+button.primary:hover:not(:disabled), .side-tab:hover:not(:disabled) { background: #ffe785; border-color: #ffe785; }
 input, select, textarea { background: var(--well); }
 input:hover, select:hover, textarea:hover { border-color: #5f7a92; }
 input[type=checkbox] { accent-color: var(--gold); }
@@ -75,7 +75,7 @@ output.big { color: #fff; }
 .identity input { font-family: var(--title); font-size: 1.15rem; letter-spacing: .04em; color: #fff; }
 .dragging [data-zone] { outline-color: var(--accent); }
 .drop-line { box-shadow: 0 0 10px var(--gold); }
-#planner { background: #0c141cf7; box-shadow: 4px 0 24px #000a; }
+.side { background: #0c141cf7; box-shadow: 0 0 24px #000a; }
 /* Fold all, Unfold all, Reset layout: keys on a ship's console, cut corners and a lamp each */
 .layout-links { flex-direction: column; gap: .4rem; }
 .layout-links > .key { --lamp: var(--accent); --cut: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
