@@ -25,6 +25,7 @@ const claw = (damage, name = 'Claw', type = 'Slashing', critical = '20') => [nam
 const onlyScores = () => ({ notes: ['From the species spreadsheet: only the ability adjustments are known. Set size, speed and other traits with your GM.'] });
 
 const LIST = {
+  Droid: sp('none', '', { forceBlind: true, f: ['Ambidexterity'], notes: ['Immune to poison, disease, radiation, suffocation and stunning, except by ion weapons.', 'No sleep, but 1 hour of recharging after every 100 hours.', 'Lost wounds and ability points come back only with Repair: DC 15 and an hour for 1 wound point, DC 15 once a day for 1 ability point.', 'Ability increases go to Intelligence, Wisdom or Charisma.'] }),
   Human: sp('none', 'Basic', { versatile: true, notes: ['One extra feat at 1st level; 4 extra skill points at 1st level and 1 more each level after.'] }),
   Abyssin: sp('+2 Str, +2 Con, -4 Int, -2 Cha', 'Abyssin', { b: 'ranged -1', weapons: 'primitive, simple', fastHeal: true, notes: ['Recovers vitality and wounds at twice the normal rate.', 'Regrows a lost limb or organ in 3 days of rest.', '+4 Survival in arid places.'] }),
   Adarian: sp('-2 Con, +4 Int', 'Adarese', { b: 'Listen 2, Search 2, Spot 2', notes: ['Long call, 3 times a day: 2d4 sonic damage within 4 m and stunned 1 round; Fortitude DC 10 + Con modifier for half.'] }),

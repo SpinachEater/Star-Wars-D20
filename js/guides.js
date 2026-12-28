@@ -93,7 +93,7 @@ export function makeGuides({ h, ask }) {
   const finished = (chosen) => chosen.filter((f) => f.name && !(['Skill Emphasis', 'Weapon Focus', 'Exotic Weapon Proficiency'].includes(f.name) && !f.detail.trim()));
 
   async function levelUp(c) {
-    const own = c.classes.filter((r) => !r.custom && R.findClass(r) && R.num(r.level) > 0).map((r) => r.name);
+    const own = c.classes.filter((r) => !r.custom && R.findClass(r) && !R.findClass(r).profession && R.num(r.level) > 0).map((r) => r.name);
     const choice = { className: R.nextInArchetype(c) || own.at(-1) || 'Fringer', roll: '', ability: '', feats: [], added: {} };
     let plan;
     const head = h('p', {});
@@ -102,7 +102,7 @@ export function makeGuides({ h, ask }) {
     const dieText = h('span', {});
     const gain = h('p', { class: 'hint' });
     const abilityStep = step('Ability', h('p', {}, 'Raise one ability by 1.'), h('select', { 'aria-label': 'Ability to raise', onchange: (e) => { choice.ability = e.target.value; refresh(); } },
-      h('option', { value: '' }, 'Pick one'), R.ABILITIES.map(([k, n]) => h('option', { value: k }, `${n} (${R.num(c.abilities[k].score)})`))));
+      h('option', { value: '' }, 'Pick one'), R.ABILITIES.filter(([k]) => c.species !== 'Droid' || ['int', 'wis', 'cha'].includes(k)).map(([k, n]) => h('option', { value: k }, `${n} (${R.num(c.abilities[k].score)})`))));
     const feats = featPicker(refresh);
     const free = h('p', { class: 'hint' });
     // Skill choices see the new level, class and feats, so new Force skills open up at once.
@@ -228,7 +228,7 @@ export function makeGuides({ h, ask }) {
     const answer = ask('New character', [
       step('Name', h('input', { 'aria-label': 'New character name', oninput: (e) => { choice.name = e.target.value; } }),
         h('label', { class: 'inline' }, h('input', { type: 'checkbox', 'aria-label': 'Use the house rules', onchange: (e) => { choice.house = e.target.checked; clear(); refresh(); } }), ' Use the house rules (merged skills, revised Tech Specialist)')),
-      step('Species', pickFrom('New character species', Object.keys(R.SPECIES), 'species'), traits),
+      step('Species', pickFrom('New character species', Object.keys(R.SPECIES).filter((s) => s !== 'Droid'), 'species'), traits),
       step('Class', pickFrom('New character class', Object.keys(R.CLASSES), 'className'), classText),
       step('Ability scores', h('select', { 'aria-label': 'Score method', onchange: (e) => useMethod(e.target.value) },
         [['standard', 'Standard package: 15, 14, 13, 12, 10, 8'], ['roll', 'Roll 4d6, drop the lowest'], ['points', 'Planned: spend 25 points'], ['own', 'Type my own']].map(([v, t]) => h('option', { value: v }, t))), scoreBox, scoreText),

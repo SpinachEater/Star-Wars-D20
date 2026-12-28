@@ -6,6 +6,7 @@ import { EXTRA_FEATS } from './feats.js';
 import { MERGED, MERGED_INTO, HOUSE_CLASSES } from './house.js';
 import { SIGHTS, modOf, modRange, modCritical, modWeight } from './armory.js';
 import { cyberTotals } from './cyber.js';
+import { PROFESSIONS, professionFeats, professionWorth, isDroid, mayUseUntrained, droidBonuses, quirkFeat } from './droids.js';
 
 export const ABILITIES = [
   ['str', 'Strength'], ['dex', 'Dexterity'], ['con', 'Constitution'],
@@ -192,7 +193,7 @@ export function attackSequence(total, bab) {
   return Array.from({ length: extra + 1 }, (_, i) => signed(total - 5 * i)).join('/');
 }
 
-export const findClass = (row) => (row.custom ? null : CLASSES[row.name] || PRESTIGE[row.name] || null);
+export const findClass = (row) => (row.custom ? null : CLASSES[row.name] || PRESTIGE[row.name] || PROFESSIONS[row.name] || null);
 
 export function classRow(row) {
   const level = Math.min(findClass(row)?.bab.length || 20, Math.max(0, Math.floor(num(row.level))));
@@ -279,6 +280,7 @@ export function grantedFeats(c) {
   };
   for (const f of traits?.feats || []) give(f, c.species);
   if (traits?.first && findClass(c.classes[0] || {})?.force) for (const f of traits.first) give(f, c.species);
+  if (quirkFeat(c)) give(quirkFeat(c), c.droid.quirk);
   const variants = chosenVariants(c);
   for (const v of variants) if (v.gives && levelIn(c, v.cls) > 0) give(v.gives, v.name);
   c.classes.filter((r) => num(r.level) > 0 && !r.custom).forEach((r, i) => {
@@ -335,6 +337,7 @@ export function dueFeats(c, level) {
   for (const r of c.classes.filter((x) => !x.custom)) {
     for (const [l, kind] of (c.house && HOUSE_CLASSES[r.name]?.due) || CLASS_DUE[r.name] || PRESTIGE[r.name]?.due || []) if (l <= num(r.level) && !dropped(variants, r.name, l, kind)) res.push({ kind, from: `${r.name} ${l}` });
   }
+  for (const r of c.classes) if (!r.custom && num(r.level) > 0) res.push(...professionFeats(r.name));
   if (levelsIn(c, JEDI_CLASSES) >= 7) res.push({ kind: KNIGHT_FEAT, from: 'Jedi level 7' });
   return res;
 }
@@ -398,7 +401,7 @@ export function checkPrestige(c, out, name) {
   const total = (keep) => c.forceSkills.filter((s) => getForceSkill(s.name) && keep(getForceSkill(s.name))).reduce((t, s) => t + num(s.ranks), 0);
   if (needs.rep) say(out.rep >= needs.rep, `Reputation ${needs.rep}`);
   if (needs.noJedi) say(levelsIn(c, JEDI_CLASSES) === 0, 'no Jedi levels');
-  if (needs.droid) say(null, 'Is a droid');
+  if (needs.droid) say(isDroid(c), 'Is a droid');
   for (const l of needs.speaks || []) say(c.languages.some((x) => String(x.name).toLowerCase().startsWith(l.toLowerCase())), `speaks ${l}`);
   if (needs.maxRep) say(out.rep <= needs.maxRep, `Reputation no higher than ${needs.maxRep}`);
   if (needs.darkRanks) { const have = total((s) => s.dark); say(have >= needs.darkRanks, `${needs.darkRanks} ranks in dark side skills together (you have ${have})`); }
@@ -421,6 +424,7 @@ function featProblems(c, out) {
     if (twice) return 'Listed twice.';
     const needs = { ...(FEAT_NEEDS[f.name] || EXTRA_FEATS[f.name]?.needs) };
     if (f.name === 'Exotic Weapon Proficiency' && sameWeapon(f.detail, 'lightsaber')) needs.dex = 11;
+    if (EXTRA_FEATS[f.name]?.droid && !isDroid(c)) return 'Only for droids.';
     const missing = checkNeeds(c, out, needs, f).filter((l) => l.ok === false).map((l) => l.text);
     return missing.length ? `Needs ${missing.join(', ')}.` : '';
   };
@@ -429,7 +433,7 @@ function featProblems(c, out) {
 
 // ---------- skill points ----------
 
-const pointsPerLevel = (c, row) => (row.custom ? num(row.points) : (c.house && HOUSE_CLASSES[row.name]?.points) || (CLASS_POINTS[row.name] ?? PRESTIGE[row.name]?.points ?? 0));
+const pointsPerLevel = (c, row) => (row.custom ? num(row.points) : (c.house && HOUSE_CLASSES[row.name]?.points) || (CLASS_POINTS[row.name] ?? PRESTIGE[row.name]?.points ?? PROFESSIONS[row.name]?.points ?? 0));
 // Points for one level: at least 1, four times as many at 1st level, and the extra of Humans and Vorzydiaks on top.
 export function levelPoints(c, row, intMod, first = false) {
   const human = SPECIES_TRAITS[c.species]?.versatile ? 1 : 0;
@@ -469,7 +473,7 @@ export function fillArmor(name, c) {
   const x = ARMOR_LIST.find((o) => o.name === name);
   return {
     base: x.name, name: x.name, type: x.type, maxDex: x.maxDex, dr: String(x.dr), penalty: x.penalty,
-    speed: String(x.speed[smallFolk(c) ? 1 : 0]), special: x.special || '', weight: (SIZES[c.size] ?? 0) > 0 ? x.weight / 2 : x.weight,
+    speed: String(x.speed[smallFolk(c) ? 1 : 0] ?? ''), special: x.special || '', weight: (SIZES[c.size] ?? 0) > 0 ? x.weight / 2 : x.weight,
     proficient: hasArmorFeat(allFeats(c), x.type), personal: false, mods: {},
   };
 }
@@ -579,7 +583,7 @@ const fitsSkill = (row) => (to) => {
 };
 
 export const isClassSkill = (className, info, custom = false) => !custom
-  && (LETTER[className] ? info.classes.includes(LETTER[className]) : !!PRESTIGE[className]?.skills.some((s) => s === info.name || info.parts?.includes(s)));
+  && (LETTER[className] ? info.classes.includes(LETTER[className]) : !!(PRESTIGE[className] || PROFESSIONS[className])?.skills.some((s) => s === info.name || info.parts?.includes(s)));
 // The same for a character: archetype swaps and the species can add or remove class skills.
 export function hasClassSkill(c, className, info, custom = false) {
   if (!info) return false;
@@ -633,7 +637,7 @@ export function calculate(c) {
   }
   out.cyber = cyberTotals(c);
   if (c.auto) {
-    for (const b of out.cyber.bonuses) book.add(...b);
+    for (const b of [...out.cyber.bonuses, ...droidBonuses(c)]) book.add(...b);
     for (const a of c.armor.filter((x) => x.worn)) for (const [to, amount, type] of findArmor(a)?.gives || []) book.add(to, amount, type, a.name || 'armor');
   }
   // Tainted at half your Wisdom in dark side points, dark at all of it (or when a check to resist failed).
@@ -693,8 +697,11 @@ export function calculate(c) {
 
   out.xpLevel = levelForXp(c.xp);
   out.nextXp = out.xpLevel < 20 ? xpForLevel(out.xpLevel + 1) : null;
-  if (filled(c.xp) && sum.level > out.xpLevel) out.notes.push(`Class levels add up to ${sum.level}, but ${num(c.xp)} XP supports level ${out.xpLevel}.`);
-  if (filled(c.xp) && sum.level > 0 && sum.level < out.xpLevel) out.notes.push(`You have enough XP for level ${out.xpLevel}.`);
+  // Professional levels weigh less than heroic ones when a droid joins the heroes.
+  const trade = rows.reduce((t, r) => t + (PROFESSIONS[r.name] && !r.custom ? num(r.level) : 0), 0);
+  out.heroLevel = trade ? professionWorth(trade, sum.level - trade) + sum.level - trade : sum.level;
+  if (filled(c.xp) && out.heroLevel > out.xpLevel) out.notes.push(`Class levels ${trade ? 'count as' : 'add up to'} ${out.heroLevel}, but ${num(c.xp)} XP supports level ${out.xpLevel}.`);
+  if (filled(c.xp) && sum.level > 0 && out.heroLevel < out.xpLevel) out.notes.push(`You have enough XP for level ${out.xpLevel}.`);
 
   const names = rows.map((r) => r.name).filter(Boolean);
   if (new Set(names).size < names.length) out.notes.push('The same class is listed twice. Use one row and raise its level.');
@@ -775,7 +782,7 @@ export function calculate(c) {
     const clumsy = ['str', 'dex'].includes(ability) ? -unskilledPenalty : 0;
     const penalty = Math.min(armorHit, clumsy) || 0;
     const ranks = num(s.ranks);
-    const usable = ranks >= 1 || (info ? info.untrained : true);
+    const usable = ranks >= 1 || ((info ? info.untrained : true) && mayUseUntrained(c, info));
     const max = isClass ? out.maxRanks.class : out.maxRanks.cross;
     const best = (info?.parts || []).map((p) => book.total(p)).sort((a, b) => b.total - a.total)[0];
     const own = book.total(fitsSkill(s));
@@ -855,6 +862,7 @@ export function newCharacter(name = '') {
     forceSkills: FORCE_SKILLS.map((s) => skillRow(s.name)),
     tradition: '', // Force tradition
     factions: [], // [{name, sympathy, joined}]
+    droid: { model: '', degree: '', quirk: '', quirkSkill: '', move: 'Walking', limb: 'Hand', parts: [] }, // parts: [{name}]
     ailments: [], // [{name, str, dex, con, int, wis, cha, permanent, notes}] ability points lost
     cybernetics: [], // [{base, name, duplicate, shielded, side}]
     oldRepublic: false, // before the Empire, which changes starting credits

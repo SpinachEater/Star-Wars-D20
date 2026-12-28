@@ -48,6 +48,8 @@ export const HAZARDS = {
       ['Container taint', 'Ingested', 20, '1 day', '1 Constitution and 1 Dexterity', '1d2 Constitution and 1d2 Dexterity'],
     ]),
   ],
+  'Droid troubles': [['Rust', 12, '1d4 days', '1 Strength, 1 Dexterity and 1 Constitution'], ['Dust or grit', 12, '1d4 days', '1d3 Dexterity'], ['Droid rot', 15, '2d6 days', '1d4 Intelligence'], ['Disrepair', 12, '1d6 weeks', '1 Constitution']]
+    .map(([name, dc, incubation, first]) => ({ name, how: 'Droids only', dc, incubation, first, second: 'the same again', wait: 'each day after that, until it is repaired', book: core(363) })),
   // Radiation hurts even when the save succeeds.
   Radiation: [['mild', 12, '1 Constitution', '1 Constitution and 1 Strength*'], ['strong', 15, '1 Constitution and 1 Strength', '1d2 Constitution and 1d2 Strength*'], ['powerful', 18, '1d2 Constitution* and 1d3 Strength', '1d6 Constitution*, 1d4 Strength* and 1d2 Charisma'],
     ['searing', 21, '1d6 Constitution*, 1d6 Strength and 1d4 Charisma', '2d6 Constitution*, 2d6 Strength* and 2d4 Charisma*'], ['lethal', 24, '2d6 Constitution*, 2d4 Strength* and 2d4 Charisma*', 'death within 2d6 hours unless treated with bacta']]

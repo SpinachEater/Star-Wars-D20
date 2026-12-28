@@ -8,6 +8,8 @@ import * as Force from './force.js';
 import { WEAPON_MODS, ARMOR_MODS, SIGHTS, customLimits, customWork, countMods, modCritical, modRange, modWeight, modOf } from './armory.js';
 import { HAZARDS, describeHazard, findHazard, lostLimb, newAilment, saveChance } from './ailments.js';
 import { FACTIONS, MOST, join, leave as leaveFaction, neglect } from './factions.js';
+import { MODELS, DEGREES, MOVES, QUIRKS, ACCESSORIES, APPENDAGES, PROFESSIONS, droidUnarmed, isDroid } from './droids.js';
+import { startDroid } from './levels.js';
 import { GEAR, findGear, startingCredits } from './gear.js';
 import { CYBER, findCyber, partCost } from './cyber.js';
 import { connect, Conflict } from './store.js';
@@ -398,6 +400,7 @@ function stepper(path, label) {
 function applySpecies(name) {
   const t = SPECIES_TRAITS[name];
   if (!t) return;
+  if (name === 'Droid') return; // the model sets these
   for (const k of ['size', 'speed']) {
     put(k, t[k]);
     main.querySelector(`[data-path="${k}"]`).value = t[k];
@@ -456,7 +459,7 @@ function identity() {
     h('datalist', { id: 'species' }, Object.keys(R.SPECIES).map((s) => h('option', { value: s }))));
 }
 
-const classOptions = (selected) => [['Classes', Object.keys(R.CLASSES)], ...prestigeGroups().map(([label, names]) => [`Prestige: ${label}`, names])].map(([label, names]) =>
+const classOptions = (selected) => [['Classes', Object.keys(R.CLASSES)], ['Professions, mainly for droids', Object.keys(PROFESSIONS)], ...prestigeGroups().map(([label, names]) => [`Prestige: ${label}`, names])].map(([label, names]) =>
   h('optgroup', { label }, names.map((n) => h('option', { value: n, selected: n === selected }, n))));
 
 function goal() {
@@ -514,6 +517,48 @@ function classAbilities() {
           later.length > 0 && h('details', { 'data-cls': g.cls, open: open.has(g.cls) }, h('summary', {}, `At later levels (${later.length})`), h('ul', { class: 'ability-list' }, later.map(line))));
       }));
     }));
+}
+
+// Droids: model, quirk, accessories and unarmed damage. Only shows for the species Droid.
+function droid() {
+  const d = sheet.data.droid;
+  const models = Object.entries(DEGREES).map(([n, [text]]) => h('optgroup', { label: text }, Object.keys(MODELS).filter((m) => MODELS[m].degree === Number(n)).map((m) => h('option', { value: m }, m))));
+  const start = async (e) => {
+    const name = e.target.value;
+    e.target.value = '';
+    const m = MODELS[name];
+    if (!m) return;
+    const line = R.ABILITIES.map(([k], i) => `${k.toUpperCase()} ${m.scores[i]}`).join(', ');
+    const yes = await ask(name, [h('p', {}, `${m.classes.map(([n, l]) => `${n} ${l}`).join(', ')}. ${line}. ${m.size}, ${m.speed} m, ${m.move.toLowerCase()}.${m.cost ? ` ${m.cost.toLocaleString()} credits.` : ''} ${m.book}.`),
+      h('p', {}, 'This replaces the ability scores, classes, skills, feats, armor, vitality and wounds on this sheet. The name, notes, weapons, gear and credits stay.')], [['Cancel', null], ['Start with this model', 'yes', 'primary']]);
+    if (yes !== 'yes') return;
+    sheet.data = startDroid(sheet.data, name);
+    drawSheet(); changed();
+  };
+  const free = Object.keys(ACCESSORIES).filter((n) => !d.parts.some((p) => p.name === n));
+  const fist = () => droidUnarmed(sheet.data.size, d.limb, calc.feats.map((f) => f.name));
+  return live(panel('Droid', 'droid',
+    h('div', { class: 'grid' },
+      labelled('Start from a factory model', h('select', { 'aria-label': 'Factory model', onchange: start }, h('option', { value: '' }, 'Pick a model…'), models), 'wide'),
+      labelled('Model', field('droid.model'), 'wide'),
+      labelled('Degree', field('droid.degree', { options: [['', 'Not set'], ...Object.entries(DEGREES).map(([n, [t]]) => [n, t])], redraw: true }), 'wide'),
+      labelled('Moves by', field('droid.move', { options: Object.keys(MOVES), redraw: true })),
+      labelled('Quirk', field('droid.quirk', { options: [['', 'None'], ...Object.keys(QUIRKS).map((q, i) => [q, `${i + 1}. ${q}`])], redraw: true })),
+      QUIRKS[d.quirk]?.skill && labelled(QUIRKS[d.quirk].skill[0] ? `${QUIRKS[d.quirk].skill[0]}: which` : 'Skill', field('droid.quirkSkill', {}))),
+    h('p', { class: 'hint' }, [MOVES[d.move], d.quirk && [QUIRKS[d.quirk].bonuses.map(([to, n]) => bonusText(to, n)).join(', '), QUIRKS[d.quirk].note.replace(/\.$/, '')].filter(Boolean).join('. ') + '.',
+      d.degree && `Usual ability adjustments when building your own: ${Object.entries(DEGREES[d.degree][1]).map(([k, n]) => `${R.signed(n)} ${k.toUpperCase()}`).join(', ')}.`].filter(Boolean).join(' ')),
+    d.parts.map((p, i) => { const x = ACCESSORIES[p.name]; return h('div', { class: 'row' }, x ? h('span', { class: 'grow' }, h('b', {}, p.name), h('small', {}, ` ${[x.bonuses.map(([to, n]) => bonusText(to, n)).join(', '), x.note, `${x.cost.toLocaleString()} credits${x.weight ? `, ${x.weight} kg` : ''}`].filter(Boolean).join('. ')}`)) : field(`droid.parts.${i}.name`, { label: 'Accessory' }), removeButton('droid.parts', i, 'accessory')); }),
+    h('select', { class: 'add', 'aria-label': 'Add an accessory', onchange: (e) => { d.parts.push({ name: e.target.value === '*' ? '' : e.target.value }); drawSheet(); changed(); } }, h('option', { value: '' }, 'Add an accessory…'), free.map((n) => h('option', { value: n }, `${n} (${ACCESSORIES[n].cost.toLocaleString()})`)), h('option', { value: '*' }, 'Something else')),
+    h('div', { class: 'grid' }, labelled('Strikes with', field('droid.limb', { options: APPENDAGES })),
+      labelled('Unarmed damage', out(() => { const x = fist(); return x ? `${x.damage}, critical ${x.critical}` : 'None'; }, '', 'Droid unarmed damage')),
+      h('button', { type: 'button', onclick: () => {
+        const x = fist();
+        if (!x) return;
+        sheet.data.weapons.push({ ...BLANK_WEAPON, mods: {}, name: d.limb, damage: x.damage, critical: x.critical, kind: 'melee', prof: 'yes', type: d.limb === 'Claw' ? 'Slashing' : 'Bludgeoning', weight: 0, special: 'Part of the droid' });
+        drawSheet(); changed();
+      } }, 'Add to weapons')),
+    h('p', { class: 'hint' }, 'A droid with one level in a profession gets its first heroic level for free. With two or three it starts as it is, as a level 1 character; four or five count as level 2, six or more as level 3.')),
+  (el) => { el.hidden = !isDroid(sheet.data); });
 }
 
 function classes() {
@@ -1055,10 +1100,11 @@ function drawSheet() {
   const y = scrollY;
   const usesForce = calc.forceLevel > 0 || sheet.data.forceFeats.length || sheet.data.feats.some((f) => f.name === 'Force-Sensitive')
     || sheet.data.forceSkills.some((s) => R.num(s.ranks) || R.num(s.misc));
-  const force = h('details', { class: 'force', open: usesForce }, h('summary', {}, 'Force skills and feats'), tradition(), forcePower(),
-    h('div', { class: 'columns' }, skillTable('forceSkills', 'Force skills', true), feats('forceFeats', 'Force feats', R.FORCE_FEATS)));
+  const force = live(h('details', { class: 'force', open: usesForce }, h('summary', {}, 'Force skills and feats'), tradition(), forcePower(),
+    h('div', { class: 'columns' }, skillTable('forceSkills', 'Force skills', true), feats('forceFeats', 'Force feats', R.FORCE_FEATS))),
+  (el) => { el.hidden = isDroid(sheet.data) && !usesForce; });
   const form = h('fieldset', { class: 'sheet', disabled: !!sheet.viewing },
-    identity(),
+    identity(), droid(),
     h('div', { class: 'columns' },
       h('div', { class: 'col' }, classes(), abilities(), health(), combat(), ailments(), equipment()),
       h('div', { class: 'col' }, skillTable('skills', 'Skills', false))),

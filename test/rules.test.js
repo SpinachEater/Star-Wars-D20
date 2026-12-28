@@ -6,6 +6,7 @@ import { startingCredits, GEAR, findGear } from '../js/gear.js';
 import { CYBER, partCost } from '../js/cyber.js';
 import * as A from '../js/ailments.js';
 import * as Fac from '../js/factions.js';
+import * as D from '../js/droids.js';
 import * as L from '../js/levels.js';
 import * as H from '../js/health.js';
 import * as F from '../js/fight.js';
@@ -247,7 +248,7 @@ test('weapons: the list is complete and consistent', () => {
     assert.ok(x.size === '' || x.size in R.SIZES, x.name);
   }
   assert.equal(R.findWeapon({ name: 'double-bladed lightsaber' }).name, 'Lightsaber, double');
-  assert.equal(ARMOR.length, 25);
+  assert.equal(ARMOR.length, 28);
 });
 
 test('weapons: attack comes from the sheet, feats and proficiency', () => {
@@ -753,7 +754,8 @@ test('more prestige classes: species, droid, Will save, language and Force needs
   const check = (c, name) => Object.fromEntries(R.checkPrestige(c, R.calculate(c), name).map((l) => [l.text, l.ok]));
   assert.equal(check(hero({ species: 'Kel Dor' }), 'Baran Do Sage')['species Kel Dor'], true);
   assert.equal(check(hero({ species: 'Human' }), 'Baran Do Sage')['species Kel Dor'], false);
-  assert.equal(check(hero(), 'Berserker Droid')['Is a droid'], null);
+  assert.equal(check(hero(), 'Berserker Droid')['Is a droid'], false);
+  assert.equal(check(hero({ species: 'Droid' }), 'Berserker Droid')['Is a droid'], true);
   assert.equal(check(hero({ classes: [{ name: 'Noble', level: 4 }] }), 'Priest')['base Will save +4'], true);
   assert.equal(check(hero({ classes: [{ name: 'Noble', level: 3 }] }), 'Priest')['base Will save +4'], false);
   assert.equal(check(hero({ languages: [{ name: 'Huttese', literate: false }] }), 'Crime Broker')['speaks Huttese'], true);
@@ -1114,4 +1116,57 @@ test('factions: joining, leaving, neglect and the feats that need them', () => {
   for (const [name, x] of Object.entries(EXTRA_FEATS)) {
     for (const n of [x.needs?.joined, x.needs?.sympathy?.[0]]) if (n) assert.ok(Fac.FACTIONS[n], `${name}: ${n}`);
   }
+});
+
+// ---------- droids ----------
+
+test('droids: every model gives a clean sheet with the points the book says', () => {
+  for (const [name, m] of Object.entries(D.MODELS)) {
+    const c = L.startDroid(R.normalize(R.newCharacter()), name);
+    const out = R.calculate(c);
+    assert.equal(out.points.left, m.unspent, name);
+    assert.ok(Object.values(out.saves).every((s) => Number.isFinite(s.total)), name);
+    for (const p of c.droid.parts) assert.ok(D.ACCESSORIES[p.name], `${name}: ${p.name}`);
+    for (const f of c.feats) assert.ok(R.FEATS.includes(f.name) || R.FEATS.includes(R.featText(f)), `${name}: ${f.name} ${f.detail}`);
+    for (const s of m.skills) assert.ok(c.skills.some((x) => x.name === s[0] && x.ranks === s[2]), `${name}: ${s[0]}`);
+    assert.equal(m.scores.length, 6);
+    assert.deepEqual(R.normalize(c), c);
+  }
+});
+
+test('droids: the numbers of the printed models come out', () => {
+  const at = (name) => R.calculate(L.startDroid(R.newCharacter(), name));
+  const r2 = at('R2 Series astromech droid');
+  assert.deepEqual([r2.wounds, r2.saves.fort.total, r2.saves.ref.total, r2.saves.will.total, r2.rep, r2.speed], [14, 3, 3, 5, 1, 8]);
+  assert.equal(r2.attack.melee.total, 6); // the book prints +5, without the size bonus
+  assert.equal(r2.defense, 14);
+  const c3 = at('3PO Series protocol droid');
+  assert.deepEqual([c3.wounds, c3.saves.fort.total, c3.saves.will.total, c3.defense], [13, 1, 2, 10]);
+  const b2 = at('B2 Series battle droid');
+  assert.deepEqual([b2.attack.melee.total, b2.saves.fort.total, b2.defense], [2, 2, 13]);
+});
+
+test('droids: skills, quirks, feats, repairs and levels', () => {
+  const c = L.startDroid(R.newCharacter(), '3PO Series protocol droid');
+  const s = (name) => R.calculate(c).skills[c.skills.findIndex((x) => x.name === name)];
+  assert.deepEqual([s('Hide').usable, s('Spot').usable], [false, true]);
+  c.droid.parts.push({ name: 'Heuristic processor' }, { name: 'Improved sensor package' });
+  assert.deepEqual([s('Hide').usable, s('Spot').bonus], [true, 2]);
+  c.droid.quirk = 'Paranoid';
+  assert.equal(s('Diplomacy').bonus, 3 + 2 - 2);
+  c.droid.quirk = 'Resilient but slow';
+  assert.ok(R.grantedFeats(c).some((f) => f.name === 'Toughness'));
+  assert.equal(R.calculate(c).heroLevel, 1);
+  c.classes.push({ name: 'Scout', level: 1 });
+  assert.equal(R.calculate(c).heroLevel, 1);
+  assert.equal(D.professionWorth(4, 0), 2);
+  c.wounds.current = 5;
+  c.ailments = [{ ...A.newAilment('Rust'), str: 1 }];
+  const rested = H.rest(c, 48).data;
+  assert.deepEqual([rested.wounds.current, rested.ailments[0].str], [5, 1]);
+  assert.deepEqual(D.droidUnarmed('Medium', 'Claw', []), { damage: '1d6', critical: '20' });
+  assert.deepEqual(D.droidUnarmed('Medium', 'Claw', ['Martial Programming', 'Improved Martial Programming', 'Advanced Martial Programming']), { damage: '2d8', critical: '17\u201320' });
+  const human = hero();
+  human.feats = [{ name: 'Martial Programming', detail: '' }];
+  assert.equal(R.calculate(human).featProblems.feats[0], 'Only for droids.');
 });

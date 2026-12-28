@@ -1,5 +1,6 @@
 // Gaining a level, worked out on a copy of the sheet. No DOM in here.
 import * as R from './rules.js';
+import { MODELS } from './droids.js';
 import { KNIGHT_FEATS, TRAINING_FEATS, JEDI_CLASSES, SPECIES_TRAITS, SCORE_COST, START_CREDITS } from './data.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -25,7 +26,7 @@ export function levelPlan(c, className) {
   const warnings = [];
   if (after.level > 20) warnings.push('20 is the highest character level.');
   if (after.level === before.level) warnings.push(`${className} has no more levels.`);
-  if (R.num(c.xp) < R.xpForLevel(after.level)) warnings.push(`Level ${after.level} needs ${R.xpForLevel(after.level).toLocaleString()} XP; the sheet has ${R.num(c.xp).toLocaleString()}.`);
+  if (R.num(c.xp) < R.xpForLevel(after.heroLevel)) warnings.push(`Level ${after.heroLevel} needs ${R.xpForLevel(after.heroLevel).toLocaleString()} XP; the sheet has ${R.num(c.xp).toLocaleString()}.`);
   const isNew = !c.classes.some((r) => r.name === className && R.num(r.level) > 0);
   if (isNew && BASE_JEDI.includes(className) && c.classes.some((r) => BASE_JEDI.includes(r.name) && R.num(r.level) > 0)) warnings.push('A character can take only one of the two Jedi classes.');
   if (isNew && JEDI_CLASSES.has(className) && !before.feats.some((f) => f.name === 'Force-Sensitive')) warnings.push('Joining a Jedi class later does not give Force-Sensitive for free; it has to be chosen as a feat.');
@@ -141,4 +142,31 @@ export function createCharacter(choice) {
   c.wounds.current = out.wounds;
   c.forcePoints = 1 + (out.feats.some((f) => f.name === 'Force-Sensitive') ? 1 : 0);
   return c;
+}
+
+// Turns the sheet into a factory-fresh droid of this model. Name, notes, gear and credits stay.
+export function startDroid(c, name) {
+  const m = MODELS[name];
+  const next = clone(c);
+  const blank = R.newCharacter();
+  Object.assign(next, { species: 'Droid', speciesInScores: true, size: m.size, speed: m.speed, forceFeats: [], forceSkills: blank.forceSkills, forcePoints: 0, darkSidePoints: 0, turnedDark: false, tradition: '', archetype: '', variants: [], goal: '' });
+  next.droid = { ...blank.droid, model: name, degree: String(m.degree), move: m.move, parts: m.gear.map((n) => ({ name: n })) };
+  R.ABILITIES.forEach(([k], i) => { next.abilities[k] = { score: m.scores[i], temp: '' }; });
+  next.classes = m.classes.map(([n, level]) => ({ name: n, level }));
+  next.feats = m.feats.map((f) => { const { name: n, detail } = R.readFeat(f); return { name: n, detail: detail.replace('[', '(').replace(']', ')') }; });
+  if (c.house) R.setHouse(next, false);
+  next.skills = blank.skills;
+  for (const [n, spec, ranks] of m.skills) {
+    let row = next.skills.find((s) => s.name === n && !s.ranks);
+    if (!row) { row = { ...next.skills.find((s) => s.name === n) }; next.skills.splice(next.skills.findLastIndex((s) => s.name === n) + 1, 0, row); }
+    Object.assign(row, { spec, ranks });
+  }
+  if (c.house) R.setHouse(next, true);
+  next.armor = m.armor ? [{ ...R.fillArmor(m.armor, next), worn: true, proficient: true }] : [];
+  next.vitality = { max: 0, current: 0 };
+  next.skillPointsMisc = 0;
+  // The book says how many points are left to spend.
+  next.skillPointsMisc = m.unspent - R.calculate(next).points.left;
+  next.wounds = { misc: 0, current: R.calculate(next).wounds };
+  return next;
 }
