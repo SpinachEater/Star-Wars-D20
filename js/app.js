@@ -1357,12 +1357,12 @@ async function moveMenu(id, title) {
 
 function layoutLinks() {
   const all = (folded) => () => { for (const id of ['classes', 'details', ...SECTIONS]) setFolded(id, folded); };
-  return h('div', { class: 'layout-links' }, act('Fold all', all(true)), act('Unfold all', all(false)),
+  return h('div', { class: 'layout-links' }, act('Fold all', all(true), { class: 'key fold-all' }), act('Unfold all', all(false), { class: 'key unfold-all' }),
     act('Reset layout', async () => {
       if (!(await ask('Put every section back?', h('p', {}, 'All sections return to their usual place and unfold. Nothing on the character changes.'), [['Cancel', null], ['Reset layout', 'ok', 'primary']]))) return;
       setLayout(newLayout());
       drawSheet();
-    }));
+    }, { class: 'key reset' }));
 }
 
 function drawSheet() {

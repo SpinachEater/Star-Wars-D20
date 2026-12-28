@@ -76,6 +76,20 @@ output.big { color: #fff; }
 .dragging [data-zone] { outline-color: var(--accent); }
 .drop-line { box-shadow: 0 0 10px var(--gold); }
 #planner { background: #0c141cf7; box-shadow: 4px 0 24px #000a; }
+/* Fold all, Unfold all, Reset layout: keys on a ship's console, cut corners and a lamp each */
+.layout-links { flex-direction: column; gap: .4rem; }
+.layout-links > .key { --lamp: var(--accent); --cut: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+  position: relative; isolation: isolate; display: flex; align-items: center; gap: .45rem; padding: .4rem .55rem; clip-path: var(--cut);
+  background: #4d7595; color: #e6f3ff; font: 600 .84rem/1.2 "Saira Semi Condensed", system-ui, sans-serif; letter-spacing: .05em; text-transform: uppercase; text-decoration: none; user-select: none; }
+.layout-links > .key::before { content: ""; position: absolute; z-index: -1; inset: 1px; clip-path: var(--cut); background: linear-gradient(#24384b, #101b27 55%, #17263500), #0d1722; }
+.layout-links > .key::after { content: ""; order: -1; flex: none; width: 14px; height: 5px; border-radius: 1px; background: var(--lamp); box-shadow: 0 0 7px var(--lamp); }
+.layout-links > .fold-all { --lamp: #ff5a4d; } .layout-links > .reset { --lamp: var(--gold); }
+.layout-links > .key:hover, .layout-links > .key:focus-visible { background: var(--lamp); outline: none; }
+.layout-links > .key:focus-visible::before { inset: 3px; }
+.layout-links > .key:hover::before { background: linear-gradient(#31506b, #182a3b); }
+.layout-links > .key:active::before { background: #0a121b; }
+@media (max-width: 760px) { .layout-links { flex-direction: row; margin-top: .4rem; } .layout-links > .key { padding: .65rem .6rem; font-size: .8rem; letter-spacing: .04em; gap: .4rem; } }
+
 #toast { background: #1f3242; border: 1px solid var(--accent); }
 
 dialog { background: var(--paper); border: 1px solid var(--line); box-shadow: 0 10px 60px #000; }
