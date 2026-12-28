@@ -1,6 +1,6 @@
 :root {
   --ink: #16212b; --paper: #fff; --page: #e6eaed; --line: #b9c3cb; --soft: #f1f4f6;
-  --accent: #14567a; --gold: #f2b632; --bad: #a3271c; --muted: #51606c;
+  --accent: #14567a; --gold: #f2b632; --bad: #a3271c; --muted: #51606c; --rule: #c3ccd3;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -118,6 +118,15 @@ dialog::backdrop { background: rgb(22 33 43 / .6); }
 #toast { position: fixed; bottom: 1rem; left: 50%; translate: -50% 0; background: var(--ink); color: #fff; padding: .6rem 1rem; border-radius: 6px; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 90vw; }
 #toast.show { opacity: 1; }
 
+/* lines between the numbers, down and across */
+.panel tbody tr, .line { border-top-color: var(--rule); }
+.panel tbody tr:last-child { border-bottom: 1px solid var(--rule); }
+.panel td, .panel thead th:not(:first-child) { border-left: 1px solid var(--rule); }
+.classes td:first-child { border-left: 0; }
+.sum > .part { border-left: 1px solid var(--rule); padding-left: .5rem; align-self: stretch; }
+:is(.classes, .health, .combat, .craft, .gear) .grid > .f { border-left: 1px solid var(--rule); padding-left: .5rem; align-self: stretch; }
+.spend { border-bottom: 1px solid var(--rule); }
+
 /* the top row: 3 parts, 1 part with the picture and name, 3 parts */
 .columns.top { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 3fr); gap: 0; align-items: stretch; margin: 0 -.8rem -.8rem; border-top: 1px solid var(--line); }
 .top .identity { border: 0 solid var(--line); border-width: 0 1px; border-radius: 0; }
@@ -169,7 +178,7 @@ main:has(> #planner-button:not([hidden])) { padding-left: 44px; }
   .portrait { grid-area: 1 / 2 / span 3; margin: 0; } .portrait .blank { height: 96px; } .portrait img { max-height: 130px; } .layout-links { justify-content: start; margin: 0; }
   .grip { width: 40px; height: 40px; top: 0; right: 0; } .layout-links > * { padding: .3rem 0; }
   .line > b { width: 68px; font-size: .9rem; }
-  .sum { gap: .3rem; }
+  .sum { gap: .3rem; } .sum > .part { padding-left: .25rem; }
   .sum > output { min-width: 34px; }
   .part { min-width: 30px; } .part input { width: 42px; }
 }

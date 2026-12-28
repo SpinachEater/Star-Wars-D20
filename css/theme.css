@@ -4,7 +4,7 @@
 
 :root {
   color-scheme: dark;
-  --ink: #e6edf3; --paper: #101922; --page: #04060b; --line: #3a4d5f; --soft: #1a2631;
+  --ink: #e6edf3; --paper: #101922; --page: #04060b; --line: #3a4d5f; --soft: #1a2631; --rule: #40566a;
   --accent: #86ccff; --gold: #ffd94d; --bad: #ff8f80; --muted: #a3b4c3;
   --on-gold: #1b1503; --well: #080e15;
   --blade: #4db5ff; --core: #e9f6ff;
@@ -52,7 +52,7 @@ output.big { color: #fff; }
 .is-true span { color: #7be0a0; }
 .notice { background: #33290c; border-left: 3px solid var(--gold); }
 .skills tr.over { background: #45201d; }
-tbody tr, .line, .fight, .damage { border-color: #22313f; }
+.fight, .damage { border-color: var(--rule); }
 
 /* sections */
 .panel, .signin, .list, .force > summary { border: 1px solid #26384a; box-shadow: 0 6px 20px #0008; }
