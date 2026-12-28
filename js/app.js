@@ -396,7 +396,6 @@ const withWhy = (get, why, label) => live(h('output', { class: 'big', 'aria-labe
 
 const panel = (title, cls, ...kids) => h('section', { class: `panel ${cls}` }, h('h2', {}, title), ...kids);
 const th = (...names) => h('thead', {}, h('tr', {}, names.map((n) => h('th', { scope: 'col' }, n))));
-const sum = (total, ...parts) => h('div', { class: 'sum' }, total, h('span', { class: 'eq' }, '='), ...parts);
 const part = (label, el) => h('span', { class: 'part' }, el, h('small', {}, label));
 
 function removeButton(path, i, what) {
@@ -843,15 +842,24 @@ function health() {
 }
 
 function combat() {
-  const o = (fn) => out((c) => R.signed(fn(c)));
-  const row = (label, ...cells) => h('div', { class: 'line' }, h('b', {}, label), sum(...cells));
+  // A part of a total is [short name, value, reason, full name]. The box with the total shows them all on hover, focus or tap.
+  const signed = ([, get]) => out((c) => R.signed(R.num(get(c))));
+  const total = (name, label, get, parts, misc) => h('span', { class: 'total', tabIndex: 0 }, out(get, 'big', label),
+    h('span', { class: 'tip' }, h('b', {}, name), parts.map((p) => h('span', {}, p[3] || p[0], live(h('small', {}), (el, c) => { el.textContent = p[2]?.(c) || ''; }), signed(p))),
+      h('span', {}, 'Misc.', misc)));
+  const bonus = (get) => ['Bonus', (c) => get(c).total, (c) => get(c).why, 'Automatic bonus'];
+  const stat = (name, get, parts, path) => h('div', { class: 'stat' }, h('b', {}, name), total(name, name, get, parts, number(path, `${name} misc.`)));
+  const row = (name, label, get, parts, path) => h('div', { class: 'line' }, h('b', {}, name), total(name, label, get, parts, signed(['', () => at(path)])),
+    parts.map((p) => part(p[0], p[0] === 'Bonus' ? auto((c) => ({ total: p[1](c), why: p[2](c) })) : signed(p))), part('Misc.', number(path, `${name} misc.`)));
+  const FULL = { Con: 'Constitution', Dex: 'Dexterity', Wis: 'Wisdom', Str: 'Strength' };
   return panel('Combat', 'combat',
-    row('Defense', out((c) => c.defense, 'big', 'Defense'), part('Base', h('output', {}, '10')), part('Class', o((c) => c.classDef)), part('Dex', o((c) => c.dexDef)), part('Size', o((c) => c.size)), part('Bonus', auto((c) => c.bonus.defense)), part('Misc.', number('defenseMisc', 'Defense misc.'))),
-    row('Initiative', out((c) => R.signed(c.initiative), 'big', 'Initiative'), part('Dex', o((c) => c.ability.dex.mod)), part('Bonus', auto((c) => c.bonus.init)), part('Misc.', number('initiativeMisc', 'Initiative misc.'))),
+    h('div', { class: 'stats' },
+      stat('Initiative', (c) => R.signed(c.initiative), [['Dex', (c) => c.ability.dex.mod, null, 'Dexterity'], bonus((c) => c.bonus.init)], 'initiativeMisc'),
+      stat('Defense', (c) => c.defense, [['Base', () => 10], ['Class', (c) => c.classDef], ['Dex', (c) => c.dexDef, null, 'Dexterity'], ['Size', (c) => c.size], bonus((c) => c.bonus.defense)], 'defenseMisc')),
     ...[['fort', 'Fortitude', 'Con'], ['ref', 'Reflex', 'Dex'], ['will', 'Will', 'Wis']].map(([k, n, a]) =>
-      row(n, out((c) => R.signed(c.saves[k].total), 'big', `${n} save`), part('Base', o((c) => c.saves[k].base)), part(a, o((c) => c.saves[k].ability)), part('Bonus', auto((c) => c.bonus[k])), part('Misc.', number(`saves.${k}`, `${n} misc.`)))),
+      row(n, `${n} save`, (c) => R.signed(c.saves[k].total), [['Base', (c) => c.saves[k].base], [a, (c) => c.saves[k].ability, null, FULL[a]], bonus((c) => c.bonus[k])], `saves.${k}`)),
     ...[['melee', 'Melee', 'Str'], ['ranged', 'Ranged', 'Dex']].map(([k, n, a]) =>
-      row(n, out((c) => c.attack[k].text, 'big', `${n} attack`), part('Base', o((c) => c.bab)), part(a, o((c) => c.attack[k].ability)), part('Size', o((c) => c.size)), part('Misc.', number(`attack.${k}`, `${n} misc.`)))),
+      row(n, `${n} attack`, (c) => c.attack[k].text, [['Base', (c) => c.bab, null, 'Base attack'], [a, (c) => c.attack[k].ability, null, FULL[a]], ['Size', (c) => c.size]], `attack.${k}`)),
     h('div', { class: 'grid' },
       h('label', { class: 'f' }, h('span', {}, 'Speed now'), live(h('output', { class: 'big', 'aria-label': 'Speed now' }), (el, c) => { el.textContent = `${c.speed} m`; el.title = c.speedWhy ? `Slowed by ${c.speedWhy}` : ''; }),
         live(h('small', {}), (el, c) => { el.textContent = c.run ? `Running: ${c.speed * c.run} m a round` : 'Cannot run'; })),
