@@ -50,7 +50,7 @@ export function attackRound(c, out, f) {
   }
 
   if (melee) {
-    if (f.flanking) all += plus(why, 2, 'flanking');
+    if (f.flanking) all += plus(why, has('Dual Strike') ? 4 : 2, has('Dual Strike') ? 'flanking with Dual Strike' : 'flanking');
     if (f.higher) all += plus(why, 1, 'higher ground');
     if (f.prone) all += plus(why, -4, 'you are prone');
     if (has('Power Attack')) {
@@ -69,7 +69,7 @@ export function attackRound(c, out, f) {
     if (metres <= 10 && has('Point Blank Shot')) { all += plus(why, 1, 'Point Blank Shot'); damage += 1; }
   }
   if (has('Combat Expertise') && num(f.expertise) > 0) {
-    const n = Math.min(num(f.expertise), 5, out.bab);
+    const n = Math.min(num(f.expertise), has('Superior Expertise') ? Infinity : 5, out.bab);
     all += plus(why, -n, 'Combat Expertise'); defense += plus(defenseWhy, n, 'Combat Expertise');
   }
 
@@ -89,6 +89,7 @@ export function attackRound(c, out, f) {
   if ([w, second].some((x) => x?.info?.name === 'Sith sword')) for (const n of ['Sith Sword Defense', 'Sith Sword Expert Defense', 'Sith Sword Mastery']) if (has(n)) defense += plus(defenseWhy, 2, n);
   if (f.dodge && has('Dodge')) defense += plus(defenseWhy, 1, 'Dodge, against one opponent');
 
+  if (second && melee && second.kind === 'melee' && has('Off-Hand Parry')) defense += plus(defenseWhy, 2, 'Off-Hand Parry, against one opponent');
   const half = (text, i) => (f.other === 'double' ? text.split('/')[i] || text : text);
   const withDamage = (text) => (damage && text ? addDamage(text, damage) : text);
   const lines = [];

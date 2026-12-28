@@ -4,6 +4,7 @@ import { makeGuides, prestigeGroups } from './guides.js';
 import { CRAFTS } from './house.js';
 import * as Health from './health.js';
 import { attackRound, newFight } from './fight.js';
+import * as Force from './force.js';
 import { connect, Conflict } from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -721,7 +722,7 @@ function skillTable(path, title, force) {
       h('th', { scope: 'row' },
         known ? h('span', {}, s.name, known.dark && h('abbr', { title: 'Using this skill earns a dark side point' }, ' ◆')) : field(`${p}.name`, { label: 'Skill name', placeholder: 'Skill name' }),
         (known?.spec || extra) && field(`${p}.spec`, { label: `${s.name} specialty`, placeholder: 'Specialty', list: s.name === 'Craft' ? 'list-crafts' : null }),
-        force && known && h('small', {}, ` ${known.feat}`)),
+        force && known && h('small', {}, ` ${[known.feat, ...known.also].join(', ')}`)),
       h('td', {}, known ? (ability ? ability.toUpperCase() : 'None') : field(`${p}.ability`, { label: 'Key ability', options: R.ABILITIES.map(([k]) => [k, k.toUpperCase()]) })),
       h('td', {}, field(`${p}.cls`, { label: `${s.name} class skill`, options: force ? [['', 'Class'], ['cross', 'Cross']] : [['', 'Auto'], ['class', 'Class'], ['cross', 'Cross']] })),
       h('td', {}, number(`${p}.ranks`, `${s.name} ranks`, { min: 0, step: 0.5 })),
@@ -761,6 +762,60 @@ function skillTable(path, title, force) {
     pick);
 }
 
+// The power being used now; not saved with the sheet.
+let power = { power: '', roll: '', option: 0, split: 0, said: '' };
+function forcePower() {
+  let shown = '';
+  return live(h('div', {}), (el, c) => {
+    const list = Force.usablePowers(sheet.data, c);
+    const now = JSON.stringify([list, c.feats.some((f) => /Force Mastery$/.test(f.name))]);
+    if (now === shown) return;
+    shown = now;
+    el.replaceChildren(...(list.length ? [powerPanel(list)] : []));
+  });
+}
+function powerPanel(list) {
+  if (!list.some((p) => p.name === power.power)) power = { power: list[0].name, roll: '', option: 0, split: 0, said: '' };
+  const now = list.find((p) => p.name === power.power);
+  const info = Force.POWERS[now.name];
+  const redraw = () => $('#force-power').replaceWith(powerPanel(list));
+  const paint = () => { power.said = ''; for (const p of painters) p(); };
+  const box = (key, label) => h('label', { class: 'inline' }, h('input', { type: 'checkbox', checked: power[key], onchange: (e) => { power[key] = e.target.checked; paint(); } }), ` ${label}`);
+  const amount = (key, label, props) => labelled(label, h('input', { type: 'number', 'aria-label': label, value: power[key], oninput: (e) => { power[key] = e.target.value; paint(); }, ...props }));
+  const canPay = (cost) => {
+    const res = Force.payForce(sheet.data, cost);
+    if (!res.data) { power.said = res.reason; redraw(); return; }
+    power.said = cost ? `Paid ${res.wounds ? `${res.wounds} wound points` : `${res.vitality} vitality`}.` : 'This costs nothing.';
+    sheet.data = res.data; drawSheet(); changed();
+  };
+  return h('section', { class: 'panel fight', id: 'force-power' }, h('h2', {}, 'Use a Force power'),
+    h('div', { class: 'grid' },
+      labelled('Power', h('select', { 'aria-label': 'Force power', onchange: (e) => { power = { power: e.target.value, roll: power.roll, option: 0, split: 0, said: '' }; redraw(); } },
+        list.map((p) => h('option', { value: p.name, selected: p.name === now.name }, p.feat ? `${p.name} (feat)` : `${p.name} ${R.signed(p.total)}`)))),
+      info?.options && labelled('For', h('select', { 'aria-label': 'Use of the power', onchange: (e) => { power.option = Number(e.target.value); paint(); } }, info.options.map(([t], i) => h('option', { value: i, selected: i === power.option }, t)))),
+      !now.feat && amount('roll', 'd20 roll', { min: 1, max: 20 }),
+      Force.works(now.name, 's') && amount('split', 'Extra targets (Split)', { min: 0, max: 20 })),
+    !now.feat && Force.TECHNIQUES.filter((t) => Force.works(now.name, t[4])).map(([key, name, times, what]) => box(key, `${name}: ${what}, cost \u00d7${times}`)),
+    !now.feat && calc.feats.some((f) => /Force Mastery$/.test(f.name)) && box('fast', 'Quicker with Force Mastery, cost \u00d72'),
+    live(h('div', { id: 'power-result', role: 'status' }), (el, c) => {
+      const r = !now.feat && R.num(power.roll) < 1 ? null : Force.usePower(sheet.data, power, c);
+      el.replaceChildren(...(!r ? [h('p', { class: 'hint' }, 'Type your d20 roll to see what happens.')] : [
+        h('p', {}, r.result === null ? '' : `Result ${r.result}: `, h('b', { class: r.ok ? '' : 'bad' }, r.text), '.'),
+        h('p', { class: 'hint' }, [r.why, r.action && `${r.action} action`].filter(Boolean).join('. '), r.why ? '. ' : '', r.notes.join(' ')),
+        h('button', { type: 'button', onclick: () => canPay(r.cost) }, r.cost ? `Pay ${r.cost} vitality` : 'Free')]));
+    }),
+    now.dark && h('button', { type: 'button', onclick: () => { sheet.data.darkSidePoints = R.num(sheet.data.darkSidePoints) + 1; power.said = 'Added 1 dark side point.'; drawSheet(); changed(); } }, 'Add the dark side point'),
+    h('p', { class: 'hint', id: 'power-said', role: 'status' }, power.said));
+}
+
+function tradition() {
+  const [text, names] = Force.TRADITIONS[sheet.data.tradition] || ['', []];
+  const have = new Set(calc.feats.map((f) => f.name));
+  return h('div', { class: 'tradition' },
+    labelled('Force tradition', field('tradition', { label: 'Force tradition', options: [['', 'None'], ...Object.keys(Force.TRADITIONS).map((n) => [n, n])], redraw: true })),
+    text && h('p', { class: 'hint' }, `${text} Its feats: ${names.map((n) => (have.has(n) ? `${n} (yours)` : n)).join(', ') || 'the Jedi class feats'}.`));
+}
+
 function feats(path, title, names) {
   const rows = sheet.data[path].map((_, i) => {
     const p = `${path}.${i}`;
@@ -773,7 +828,10 @@ function feats(path, title, names) {
       live(h('small', {}), (el) => {
         const f = read();
         const gives = R.featBonuses(f);
-        el.textContent = gives.length ? gives.map(([to, n]) => bonusText(to, n)).join(', ')
+        const extra = R.featNote(f.name);
+        const from = extra ? `${extra.note} ${extra.book.replace(/ (\d+)$/, ', page $1')}.` : '';
+        el.textContent = gives.length ? gives.map(([to, n]) => bonusText(to, n)).join(', ') + (from && `. ${from.trim()}`)
+          : from ? from.trim()
           : DETAIL_LISTS[f.name] && !f.detail ? `Pick the ${DETAIL_LISTS[f.name] === 'list-skills' ? 'skill' : DETAIL_LISTS[f.name] === 'list-groups' ? 'group' : 'weapon'} in the detail box.` : '';
       }),
       live(h('small', { class: 'bad' }), (el, c) => { el.textContent = c.featProblems[path][i] || ''; }));
@@ -796,7 +854,7 @@ function feats(path, title, names) {
     }),
     rows, addButton(path, () => ({ name: '', detail: '' }), 'Add feat'));
 }
-const DETAIL_LISTS = { 'Skill Emphasis': 'list-skills', 'Weapon Group Proficiency': 'list-groups', ...Object.fromEntries(['Exotic Weapon Proficiency', 'Weapon Focus', 'Weapon Finesse', 'Improved Critical'].map((n) => [n, 'list-weapons'])) };
+const DETAIL_LISTS = { 'Skill Emphasis': 'list-skills', 'Weapon Group Proficiency': 'list-groups', ...Object.fromEntries(['Exotic Weapon Proficiency', 'Weapon Focus', 'Weapon Finesse', 'Improved Critical', 'Weapon Specialization', 'Ranged Disarm', 'Recover Weapon'].map((n) => [n, 'list-weapons'])), Cosmopolitan: 'list-skills', 'Combat Veteran': 'list-skills' };
 
 function gear() {
   return panel('Gear', 'gear',
@@ -826,7 +884,7 @@ function drawSheet() {
   const y = scrollY;
   const usesForce = calc.forceLevel > 0 || sheet.data.forceFeats.length || sheet.data.feats.some((f) => f.name === 'Force-Sensitive')
     || sheet.data.forceSkills.some((s) => R.num(s.ranks) || R.num(s.misc));
-  const force = h('details', { class: 'force', open: usesForce }, h('summary', {}, 'Force skills and feats'),
+  const force = h('details', { class: 'force', open: usesForce }, h('summary', {}, 'Force skills and feats'), tradition(), forcePower(),
     h('div', { class: 'columns' }, skillTable('forceSkills', 'Force skills', true), feats('forceFeats', 'Force feats', R.FORCE_FEATS)));
   const form = h('fieldset', { class: 'sheet', disabled: !!sheet.viewing },
     identity(),

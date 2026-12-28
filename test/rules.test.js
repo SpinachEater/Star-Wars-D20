@@ -4,6 +4,8 @@ import * as R from '../js/rules.js';
 import * as L from '../js/levels.js';
 import * as H from '../js/health.js';
 import * as F from '../js/fight.js';
+import * as Force from '../js/force.js';
+import { EXTRA_FEATS } from '../js/feats.js';
 import { SPECIES_TRAITS, FEAT_BONUSES, CLASS_FEATS, WEAPONS, ARMOR, WEAPON_GROUPS, PRESTIGE, FEAT_NEEDS, CLASS_DUE, CLASS_ABILITIES, ARCHETYPES, abilityNote } from '../js/data.js';
 
 const hero = (over = {}) => ({ ...R.newCharacter('Test'), ...over });
@@ -854,4 +856,115 @@ test('house rules: revised Tech Specialist, classes and Jedi Sentinel', () => {
   assert.equal(skill(s, R.calculate(s), 'Hide').isClass, false);
   s.variants = [{ name: 'Unorthodox Training' }];
   assert.deepEqual(['Hide', 'Diplomacy', 'Knowledge'].map((n) => skill(s, R.calculate(s), n).isClass), [true, false, true]);
+});
+
+// ---------- 20. feats from the extra books ----------
+
+test('more feats: every requirement and bonus is real and has a page', () => {
+  const names = Object.keys(EXTRA_FEATS);
+  assert.ok(names.length >= 125);
+  const known = [...R.FEATS, ...R.FORCE_FEATS];
+  assert.equal(new Set(known).size, known.length);
+  for (const n of names) {
+    const f = EXTRA_FEATS[n];
+    assert.ok(f.note || f.bonuses, n);
+    assert.match(f.book, /( \d+| enhancement)$/, n);
+    for (const need of [...(f.needs.feats || []), ...(f.needs.any || [])]) assert.ok(known.includes(R.readFeat(need).name), `${n}: ${need}`);
+    for (const s of Object.keys(f.needs.skills || {})) assert.ok(R.getSkill(s.split(':')[0]) || R.getForceSkill(s), `${n}: ${s}`);
+    for (const cls of Object.keys(f.needs.classes || {})) assert.ok(R.CLASSES[cls], n);
+    for (const [to] of f.bonuses || []) assert.ok(['defense', 'rep'].includes(to) || R.getSkill(to.split(':')[0]) || R.getForceSkill(to), `${n}: ${to}`);
+    const calc = R.calculate(hero({ [f.force ? 'forceFeats' : 'feats']: [{ name: n, detail: '' }] }));
+    assert.equal(calc.feats[0].name, n);
+  }
+});
+
+test('more feats: bonuses, detail boxes and requirements', () => {
+  const c = hero({ feats: [{ name: 'Shadow', detail: '' }, { name: 'Technical Wizard', detail: 'engineering' }, { name: 'Cosmopolitan', detail: 'Forgery' }, { name: 'Contact', detail: '' }] });
+  c.skills.find((s) => s.name === 'Knowledge').spec = 'Engineering';
+  const out = R.calculate(c);
+  assert.deepEqual(['Hide', 'Spot', 'Repair', 'Knowledge', 'Forgery'].map((n) => skill(c, out, n).bonus), [2, 2, 2, 2, 2]);
+  assert.equal(skill(c, out, 'Forgery').isClass, true);
+  assert.equal(out.featProblems.feats[3], 'Needs Noble level 5.');
+  const m = hero({ feats: [{ name: 'Black', detail: '' }, { name: 'K\u2019tara Mastery', detail: '' }] });
+  assert.match(R.calculate(m).featProblems.feats[1], /Martial Arts/);
+  const f = hero({ feats: [{ name: 'Hutt Favor', detail: '' }] });
+  assert.match(R.calculate(f).featProblems.feats[0], /sympathy \+1/);
+  f.factions = [{ name: 'Hutt Criminal Syndicate', sympathy: 2, joined: true }];
+  assert.equal(R.calculate(f).featProblems.feats[0], '');
+  const l = hero({ classes: [{ name: 'Scoundrel', level: 2 }], feats: [{ name: 'Extra Lucky', detail: '' }] });
+  assert.equal(R.calculate(l).featProblems.feats[0], '');
+});
+
+test('more feats: damage and combat numbers', () => {
+  const c = hero({ classes: [{ name: 'Soldier', level: 8 }], feats: [{ name: 'Weapon Focus', detail: 'blaster rifle' }, { name: 'Weapon Specialization', detail: 'blaster rifle' }, { name: 'Dual Strike', detail: '' }] });
+  c.weapons = [{ ...R.fillWeapon('Blaster rifle'), bonus: 0, prof: '' }, { ...R.fillWeapon('Knife'), bonus: 0, prof: '' }];
+  const out = R.calculate(c);
+  assert.equal(out.weapons[0].damage, '3d8+2');
+  assert.equal(out.featProblems.feats[1], '');
+  assert.match(F.attackRound(c, out, { ...F.newFight(), weapon: 1, flanking: true }).why, /\+4 flanking/);
+  const s = hero({ species: 'Barabel', feats: [{ name: 'Razorbite', detail: '' }] });
+  s.weapons = R.naturalWeapons('Barabel');
+  assert.ok(R.calculate(s).weapons.some((w, i) => /bite/i.test(s.weapons[i].name) && w.damage === '1d6+2'));
+});
+
+// ---------- 21. Force powers ----------
+
+const adept = (over = {}) => {
+  const c = hero({ classes: [{ name: 'Force Adept', level: 8 }], forceFeats: ['Force-Sensitive', 'Alter', 'Sense', 'Control'].map((name) => ({ name, detail: '' })), ...over });
+  c.vitality.current = 20;
+  return c;
+};
+const ranks = (c, name, n) => { if (!c.forceSkills.some((s) => s.name === name)) c.forceSkills.push({ name, spec: '', ranks: 0, misc: 0, cls: '' }); c.forceSkills.find((s) => s.name === name).ranks = n; };
+
+test('every Force skill has its result table, except the three slow dark side rituals', () => {
+  for (const s of [...R.FORCE_SKILLS, ...R.EXTRA_FORCE_SKILLS]) {
+    if (['Alchemy', 'Drain Knowledge', 'Transfer Essence'].includes(s.name)) continue;
+    assert.ok(Force.POWERS[s.name], s.name);
+    const c = adept(); ranks(c, s.name, 5);
+    for (let option = 0; option < (Force.POWERS[s.name].options?.length || 1); option += 1) {
+      for (const roll of [-8, 1, 10, 20, 45]) {
+        const r = Force.usePower(c, { power: s.name, roll, option, split: 0 });
+        assert.ok(r.text && Number.isFinite(r.cost), `${s.name} ${roll}`);
+      }
+    }
+  }
+  for (const n of Object.keys(Force.FEAT_POWERS)) assert.ok(R.FORCE_FEATS.includes(n), n);
+  for (const [, feats] of Object.values(Force.TRADITIONS)) for (const n of feats) assert.ok([...R.FEATS, ...R.FORCE_FEATS].includes(n), n);
+});
+
+test('Force powers: results, costs and techniques', () => {
+  const c = adept(); ranks(c, 'Force Strike', 5); ranks(c, 'Battlemind', 5); ranks(c, 'Move Object', 5);
+  const use = (power, roll, more = {}) => Force.usePower(c, { power, roll, option: 0, split: 0, ...more });
+  assert.match(use('Force Strike', 15).text, /DC 20.*3d4/);
+  assert.equal(use('Force Strike', 15).cost, 2);
+  assert.equal(use('Battlemind', 10).cost, 5); // +3
+  assert.match(use('Move Object', 10, { option: 1 }).text, /32 m.*DC 18/);
+  assert.equal(use('Move Object', 5, { option: 3 }).ok, false);
+  assert.equal(use('Force Strike', 15, { maximize: true, enlarge: true }).cost, 10); // x4 and x2 make x5
+  assert.match(use('Force Strike', 15, { maximize: true }).text, /12 damage/);
+  assert.match(use('Force Strike', 15, { split: 2 }).notes.join(' '), /3 targets/);
+  assert.equal(use('Force Strike', 15, { split: 2 }).cost, 6); // x2 twice makes x3
+  assert.equal(use('Heal Self', 16).cost, 0);
+  assert.equal(use('Heal Self', 16, { option: 1 }).cost, 1);
+  c.feats.push({ name: 'Spellcaster', detail: '' });
+  assert.equal(use('Force Strike', 15).cost, 1);
+});
+
+test('paying for the Force: vitality first, wounds at half price with Control', () => {
+  const c = adept();
+  assert.equal(Force.payForce(c, 6).data.vitality.current, 14);
+  assert.equal(c.vitality.current, 20);
+  assert.equal(Force.payForce(c, 21).data, null);
+  c.vitality.current = 0;
+  assert.equal(Force.payForce(c, 5).wounds, 3);
+  c.forceFeats = [];
+  assert.equal(Force.payForce(c, 5).data, null);
+});
+
+test('Force skills from Power of the Jedi need all of their feats', () => {
+  const c = adept(); ranks(c, 'Malacia', 3);
+  const at = () => { const i = c.forceSkills.findIndex((s) => s.name === 'Malacia'); return R.calculate(c).forceSkills[i]; };
+  assert.equal(at().locked, 'Force Mind');
+  c.forceFeats.push({ name: 'Force Mind', detail: '' });
+  assert.equal(at().usable, true);
 });

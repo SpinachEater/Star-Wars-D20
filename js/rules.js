@@ -2,6 +2,7 @@
 // Numbers follow the 2002 Revised Core Rulebook; table numbers are noted beside each block.
 
 import { SPECIES, SPECIES_TRAITS, FEAT_BONUSES, REPEATABLE, CLASS_FEATS, SABER_LEVELS, WEAPONS, ARMOR as ARMOR_LIST, PRESTIGE, CLASS_POINTS, CLASS_DUE, FEAT_NEEDS, KNIGHT_FEAT, CLASS_ABILITIES, ARCHETYPES, abilityNote, JEDI_CLASSES, SITH_CLASSES } from './data.js';
+import { EXTRA_FEATS } from './feats.js';
 import { MERGED, MERGED_INTO, HOUSE_CLASSES } from './house.js';
 
 export const ABILITIES = [
@@ -110,7 +111,7 @@ export const HOUSE_SKILLS = Object.entries(MERGED).map(([name, parts]) => {
 });
 
 // Table 4-5
-const fs = (name, ability, feat, untrained, dark = false) => ({ name, ability, feat, untrained, dark });
+const fs = (name, ability, feat, untrained, dark = false, also = []) => ({ name, ability, feat, untrained, dark, also });
 export const FORCE_SKILLS = [
   fs('Affect Mind', 'cha', 'Alter', true),
   fs('Battlemind', 'con', 'Control', false),
@@ -133,17 +134,24 @@ export const FORCE_SKILLS = [
   fs('See Force', 'wis', 'Sense', true),
   fs('Telepathy', 'wis', 'Sense', true),
 ];
-const LIGHT_SKILLS = new Set(['Heal Another']);
-// From the Dark Side update. Not on every sheet; they can be added as rows.
+const LIGHT_SKILLS = new Set(['Heal Another', 'Battle Influence', 'Force Light', 'Inspire', 'Malacia', 'Plant Surge', 'Sever Force']);
+// From the Dark Side update and Power of the Jedi. Not on every sheet; they can be added as rows.
 export const EXTRA_FORCE_SKILLS = [
   fs('Alchemy', 'int', 'Force-Sensitive', false, true),
-  fs('Control Mind', 'cha', 'Alter', false, true),
+  fs('Battle Influence', 'cha', 'Alter', true, false, ['Battle Meditation']),
+  fs('Control Mind', 'cha', 'Alter', false, true, ['Force Mind']),
   fs('Drain Knowledge', 'int', 'Sense', false, true),
-  fs('Transfer Essence', 'cha', 'Force-Sensitive', false, true),
+  fs('Force Light', 'wis', 'Alter', true),
+  fs('Inspire', 'cha', 'Alter', false, false, ['Battle Meditation']),
+  fs('Malacia', 'int', 'Alter', false, false, ['Sense', 'Force Mind']),
+  fs('Plant Surge', 'int', 'Alter', false, false, ['Control']),
+  fs('Sever Force', 'cha', 'Alter', false, false, ['Battle Meditation']),
+  fs('Transfer Essence', 'cha', 'Force-Sensitive', false, true, ['Sith Sorcery']),
 ];
 
-export const FEATS = ['Acrobatic', 'Alertness', 'Ambidexterity', 'Animal Affinity', 'Armor Proficiency (light)', 'Armor Proficiency (medium)', 'Armor Proficiency (heavy)', 'Armor Proficiency (powered)', 'Athletic', 'Blind-Fight', 'Cautious', 'Combat Expertise', 'Improved Disarm', 'Improved Trip', 'Whirlwind Attack', 'Combat Reflexes', 'Dodge', 'Mobility', 'Spring Attack', 'Endurance', 'Exotic Weapon Proficiency', 'Fame', 'Force-Sensitive', 'Frightful Presence', 'Gearhead', 'Great Fortitude', 'Headstrong', 'Heroic Surge', 'Improved Critical', 'Improved Initiative', 'Infamy', 'Influence', 'Iron Will', 'Lightning Reflexes', 'Low Profile', 'Martial Arts', 'Defensive Martial Arts', 'Improved Martial Arts', 'Advanced Martial Arts', 'Mimic', 'Multidexterity', 'Multiweapon Fighting', 'Nimble', 'Persuasive', 'Point Blank Shot', 'Far Shot', 'Precise Shot', 'Rapid Shot', 'Multishot', 'Shot on the Run', 'Power Attack', 'Cleave', 'Great Cleave', 'Improved Bantha Rush', 'Sunder', 'Quick Draw', 'Quickness', 'Rugged', 'Run', 'Skill Emphasis', 'Sharp-Eyed', 'Spacer', 'Stamina', 'Starship Dodge', 'Starship Operation', 'Steady', 'Stealthy', 'Surgery', 'Toughness', 'Track', 'Trick', 'Trustworthy', 'Two-Weapon Fighting', 'Improved Two-Weapon Fighting', 'Corporate Credit Line', 'Expert Gunner', 'False Identity', 'Gunner', 'Imperial Command Training', 'Maneuver Expertise', 'Pinpoint Accuracy', 'Premier Credit Line', 'Rapid Gunner', 'Rebel Training', 'Spellcaster', 'Starship Point Blank Shot', 'Underworld Connections', 'Weapon Finesse', 'Weapon Focus', 'Weapon Group Proficiency', 'Zero-G Training'];
-export const FORCE_FEATS = ['Alter', 'Compassion', 'Focus', 'Force Flight', 'Force Whirlwind', 'Mind Trick', 'Control', 'Attuned', 'Burst of Speed', 'Force Speed', 'Knight Speed', 'Master Speed', 'Dissipate Energy', 'Lightsaber Defense', 'Knight Defense', 'Master Defense', 'Mettle', 'Rage', 'Force Mastery', 'High Force Mastery', 'Sense', 'Aware', 'Force Mind', 'Improved Force Mind', 'Knight Mind', 'Master Mind', 'Link', 'Malevolent', 'Drain Force', 'Hatred', 'Sith Sorcery', 'Sith Sword Defense', 'Sith Sword Expert Defense', 'Sith Sword Mastery'];
+const extraFeats = (force) => Object.keys(EXTRA_FEATS).filter((n) => !!EXTRA_FEATS[n].force === force);
+export const FEATS = ['Acrobatic', 'Alertness', 'Ambidexterity', 'Animal Affinity', 'Armor Proficiency (light)', 'Armor Proficiency (medium)', 'Armor Proficiency (heavy)', 'Armor Proficiency (powered)', 'Athletic', 'Blind-Fight', 'Cautious', 'Combat Expertise', 'Improved Disarm', 'Improved Trip', 'Whirlwind Attack', 'Combat Reflexes', 'Dodge', 'Mobility', 'Spring Attack', 'Endurance', 'Exotic Weapon Proficiency', 'Fame', 'Force-Sensitive', 'Frightful Presence', 'Gearhead', 'Great Fortitude', 'Headstrong', 'Heroic Surge', 'Improved Critical', 'Improved Initiative', 'Infamy', 'Influence', 'Iron Will', 'Lightning Reflexes', 'Low Profile', 'Martial Arts', 'Defensive Martial Arts', 'Improved Martial Arts', 'Advanced Martial Arts', 'Mimic', 'Nimble', 'Persuasive', 'Point Blank Shot', 'Far Shot', 'Precise Shot', 'Rapid Shot', 'Multishot', 'Shot on the Run', 'Power Attack', 'Cleave', 'Great Cleave', 'Improved Bantha Rush', 'Sunder', 'Quick Draw', 'Quickness', 'Rugged', 'Run', 'Skill Emphasis', 'Sharp-Eyed', 'Spacer', 'Stamina', 'Starship Dodge', 'Starship Operation', 'Steady', 'Stealthy', 'Surgery', 'Toughness', 'Track', 'Trick', 'Trustworthy', 'Two-Weapon Fighting', 'Improved Two-Weapon Fighting', 'Weapon Finesse', 'Weapon Focus', 'Weapon Group Proficiency', 'Zero-G Training', ...extraFeats(false)].sort((a, b) => a.localeCompare(b));
+export const FORCE_FEATS = ['Alter', 'Compassion', 'Focus', 'Force Flight', 'Force Whirlwind', 'Mind Trick', 'Control', 'Attuned', 'Burst of Speed', 'Force Speed', 'Knight Speed', 'Master Speed', 'Dissipate Energy', 'Lightsaber Defense', 'Knight Defense', 'Master Defense', 'Mettle', 'Rage', 'Force Mastery', 'High Force Mastery', 'Sense', 'Aware', 'Force Mind', 'Improved Force Mind', 'Knight Mind', 'Master Mind', 'Link', 'Malevolent', 'Drain Force', 'Hatred', 'Sith Sorcery', 'Sith Sword Defense', 'Sith Sword Expert Defense', 'Sith Sword Mastery', 'Summon Storm', ...extraFeats(true)].sort((a, b) => a.localeCompare(b));
 
 // Table 6-10, in kg: [light, medium, heavy] for Strength 1 to 29
 const LOADS = [
@@ -211,7 +219,7 @@ export function speciesAdjustments(name) {
 const featInfo = new Map([...FEATS, ...FORCE_FEATS].map((n) => [n.toLowerCase(), n]));
 // Reads a feat as typed: "weapon focus (blaster pistol)" is Weapon Focus with a detail.
 export function readFeat(row) {
-  const text = String((typeof row === 'string' ? row : row.name) || '').trim();
+  const text = String((typeof row === 'string' ? row : row.name) || '').trim().replace(/\u2019/g, "'");
   const detail = String(row.detail || '').trim();
   if (featInfo.has(text.toLowerCase())) return { name: featInfo.get(text.toLowerCase()), detail };
   const [, name, inner] = text.match(/^(.*?)\s*\((.*)\)$/) || [];
@@ -293,13 +301,20 @@ export function skillTarget(text) {
   const known = [...SKILLS, ...HOUSE_SKILLS, ...FORCE_SKILLS, ...EXTRA_FORCE_SKILLS].find((s) => s.name.toLowerCase() === name?.toLowerCase());
   return known ? known.name + (spec ? `:${spec.toLowerCase()}` : '') : null;
 }
+// Taking these again adds up.
+const repeats = (name) => REPEATABLE.has(name) || !!EXTRA_FEATS[name]?.repeat;
+// What a feat does, for feats from the extra books.
+export const featNote = (name) => EXTRA_FEATS[name] || null;
 // What a feat adds, as [target, amount, type]
 export function featBonuses(f) {
   if (f.name === 'Skill Emphasis') {
     const to = skillTarget(f.detail);
     return to ? [[to, 3, 'competence']] : [];
   }
-  return FEAT_BONUSES[f.name] || [];
+  const extra = EXTRA_FEATS[f.name];
+  // Some add to a skill named in the detail box: any skill, or a specialty of Craft or Knowledge.
+  const named = f.detail && (extra?.detail || []).map((kind) => (kind ? `${kind}:${f.detail.toLowerCase().replace(/^\w+ \(|\)$/g, '')}` : skillTarget(f.detail))).filter(Boolean);
+  return [...(FEAT_BONUSES[f.name] || extra?.bonuses || []), ...(named || []).map((to) => [to, 2, 'aptitude'])];
 }
 
 // ---------- feats to choose and requirements ----------
@@ -360,6 +375,14 @@ export function checkNeeds(c, out, needs, feat = null) {
     if (info) say(isProficient(owned, info), `proficiency with ${info.name.toLowerCase()}`);
   }
   if (needs.dsp) say(num(c.darkSidePoints) >= needs.dsp, `${needs.dsp} dark side points`);
+  if (needs.maxDsp) say(num(c.darkSidePoints) <= needs.maxDsp, `no more than ${needs.maxDsp} dark side point${needs.maxDsp === 1 ? '' : 's'}`);
+  for (const [cls, level] of Object.entries(needs.classes || {})) say(levelIn(c, cls) >= level, `${cls} level ${level}`);
+  if (needs.species) say(needs.species.some((s) => c.species.startsWith(s)), `species ${needs.species.join(' or ')}`);
+  if (needs.proficiencies) say(owned.filter((f) => /^(Weapon Group|Exotic Weapon) Proficiency$/.test(f.name)).length >= needs.proficiencies, `${needs.proficiencies} weapon proficiencies`);
+  if (needs.ability) say(abilityList(c).some((g) => g.list.some((a) => a.got && a.name.startsWith(needs.ability))), `the ${needs.ability.toLowerCase()} ability`);
+  if (needs.sameDetail && feat?.detail) say(holds(`${needs.sameDetail} (${feat.detail})`), `${needs.sameDetail} with ${feat.detail}`);
+  if (needs.joined) say(c.factions.some((f) => f.joined && f.name === needs.joined), `membership of ${needs.joined}`);
+  if (needs.sympathy) say(c.factions.some((f) => f.name === needs.sympathy[0] && num(f.sympathy) >= needs.sympathy[1]), `${needs.sympathy[0]} sympathy +${needs.sympathy[1]}`);
   return lines;
 }
 
@@ -372,10 +395,7 @@ export function checkPrestige(c, out, name) {
   const wis = out.ability.wis.base;
   const total = (keep) => c.forceSkills.filter((s) => getForceSkill(s.name) && keep(getForceSkill(s.name))).reduce((t, s) => t + num(s.ranks), 0);
   if (needs.rep) say(out.rep >= needs.rep, `Reputation ${needs.rep}`);
-  if (needs.maxDsp) say(dsp <= needs.maxDsp, `no more than ${needs.maxDsp} dark side point${needs.maxDsp === 1 ? '' : 's'}`);
-  for (const [cls, level] of Object.entries(needs.classes || {})) say(levelIn(c, cls) >= level, `${cls} level ${level}`);
   if (needs.noJedi) say(levelsIn(c, JEDI_CLASSES) === 0, 'no Jedi levels');
-  if (needs.species) say(needs.species.some((s) => c.species.startsWith(s)), `species ${needs.species.join(' or ')}`);
   if (needs.droid) say(null, 'Is a droid');
   for (const l of needs.speaks || []) say(c.languages.some((x) => String(x.name).toLowerCase().startsWith(l.toLowerCase())), `speaks ${l}`);
   if (needs.maxRep) say(out.rep <= needs.maxRep, `Reputation no higher than ${needs.maxRep}`);
@@ -394,10 +414,10 @@ function featProblems(c, out) {
   const look = (row) => {
     const f = readFeat(row);
     if (!f.name || free.some((g) => sameFeat(g, f))) return '';
-    const twice = !REPEATABLE.has(f.name) && seen.some((o) => sameFeat(o, f));
+    const twice = !repeats(f.name) && seen.some((o) => sameFeat(o, f));
     seen.push(f);
     if (twice) return 'Listed twice.';
-    const needs = { ...FEAT_NEEDS[f.name] };
+    const needs = { ...(FEAT_NEEDS[f.name] || EXTRA_FEATS[f.name]?.needs) };
     if (f.name === 'Exotic Weapon Proficiency' && sameWeapon(f.detail, 'lightsaber')) needs.dex = 11;
     const missing = checkNeeds(c, out, needs, f).filter((l) => l.ok === false).map((l) => l.text);
     return missing.length ? `Needs ${missing.join(', ')}.` : '';
@@ -461,7 +481,7 @@ export function isProficient(owned, info) {
   return owned.some((f) => f.name === 'Weapon Group Proficiency' && (f.detail.toLowerCase().includes(info.group) || group.length === 2 && group[1] === 'weapons' && f.detail.toLowerCase().trim() === group[0]));
 }
 
-const UNARMED = [['Advanced Martial Arts', '3d4', '18\u201320'], ['Improved Martial Arts', '2d4', '19\u201320'], ['Martial Arts', '1d4', '20']];
+const UNARMED = [['Teras Kasi Mastery', '4d4', '18\u201320'], ['Advanced Martial Arts', '3d4', '18\u201320'], ['Improved Martial Arts', '2d4', '19\u201320'], ['Martial Arts', '1d4', '20']];
 // Adds a number to each half of "1d6/1d6" and folds it into "4d6+1"
 export const addDamage = (text, n) => text.split('/').map((part) => {
   const [, dice, plus] = part.replace(/\u2212/g, '-').match(/^\s*(\d+d\d+)\s*([+-]\s*\d+)?\s*$/) || [];
@@ -501,6 +521,10 @@ function weaponLine(c, out, row) {
   const art = c.auto && unarmed && UNARMED.find(([n]) => owned.some((f) => f.name === n));
   if (art) { text = text.replace(/\d+d\d+/, art[1]); dmg.push(art[0]); res.critical = art[2]; }
   if (c.auto && info?.saber && out.saberDice) { text = addDice(text, out.saberDice); dmg.push(`+${out.saberDice}d8 from class levels`); }
+  if (text && chosen('Weapon Specialization')) { text = addDamage(text, 2); dmg.push('+2 Weapon Specialization'); }
+  for (const [feat, part, n] of [['Razorbite', /^bite/i, 2], ['Razorclaws', /^claw/i, 1]]) {
+    if (text && c.auto && part.test(row.name) && owned.some((f) => f.name === feat)) { text = addDamage(text, n); dmg.push(`${signed(n)} ${feat}`); }
+  }
   const usesStr = kind !== 'ranged' ? !info?.noStrength : !!info?.strength;
   if (usesStr && str && text) {
     // A weapon one size larger than you needs both hands: half again the bonus.
@@ -554,6 +578,7 @@ export function hasClassSkill(c, className, info, custom = false) {
   if (!info) return false;
   const mine = (list) => (list || []).some((s) => s === info.name || info.parts?.includes(s));
   if (mine(SPECIES_TRAITS[c.species]?.classSkills)) return true;
+  if (c.feats.some((f) => f.name === 'Cosmopolitan' && skillTarget(f.detail)?.split(':')[0] === info.name)) return true;
   const swaps = chosenVariants(c).filter((v) => v.cls === className && v.skills);
   if (swaps.some((v) => mine(v.skills.add))) return true;
   return isClassSkill(className, info, custom) && !swaps.some((v) => v.skills.remove.includes(info.name));
@@ -585,7 +610,7 @@ export function calculate(c) {
   out.granted = grantedFeats(c);
   if (c.auto) {
     owned.forEach((f, i) => {
-      if (!REPEATABLE.has(f.name) && owned.findIndex((o) => sameFeat(o, f)) < i) return;
+      if (!repeats(f.name) && owned.findIndex((o) => sameFeat(o, f)) < i) return;
       for (const [to, amount, type] of featBonuses(f)) book.add(to, amount, type, f.name);
     });
   }
@@ -751,10 +776,10 @@ export function calculate(c) {
     const max = isClass ? top.class : top.cross;
     const extra = book.total(fitsSkill(s));
     // Every Force skill needs its feat, even untrained; Alter, Control and Sense also need a Force-user level.
-    const locked = !info ? '' : !has('Force-Sensitive') ? 'Force-Sensitive' : !has(info.feat) ? info.feat : info.feat !== 'Force-Sensitive' && !forceLevel ? 'a Force-user level' : '';
+    const locked = !info ? '' : !has('Force-Sensitive') ? 'Force-Sensitive' : [info.feat, ...info.also].find((n) => !has(n)) || (info.feat !== 'Force-Sensitive' && !forceLevel ? 'a Force-user level' : '');
     if (locked && ranks > 0) out.notes.push(`${s.name} has ranks but needs ${locked === 'a Force-user level' ? locked : `the ${locked} feat`} to be used.`);
     return {
-      bonus: extra.total, why: extra.why, locked,
+      bonus: extra.total, why: extra.why, locked, dark: !!info?.dark,
       ability, isClass, max, mod: mod(ability),
       usable: !locked && (ranks >= 1 || (info ? info.untrained : true)),
       over: sum.level > 0 && (ranks > max || (!!locked && ranks > 0)),
@@ -802,6 +827,8 @@ export function newCharacter(name = '') {
     weapons: [], armor: [], skills,
     feats: [], forceFeats: [],
     forceSkills: FORCE_SKILLS.map((s) => skillRow(s.name)),
+    tradition: '', // Force tradition
+    factions: [], // [{name, sympathy, joined}]
     gear: [], credits: 0, languages: [], features: '', notes: '',
   };
 }
