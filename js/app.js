@@ -100,8 +100,7 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${
 function drawBar() {
   const dirty = isDirty();
   const who = user && (user.displayName || user.email);
-  const parts = [sheet && h('button', { type: 'button', id: 'planner-button', 'aria-expanded': String(plannerOpen()), 'aria-controls': 'planner', title: 'Archetype and prestige class requirements', onclick: () => showPlanner(!plannerOpen()) }, '\u2630 Class planner'),
-  h('div', { class: 'title' },
+  const parts = [h('div', { class: 'title' },
     h('button', { class: 'brand', type: 'button', onclick: goHome }, 'D20 Character Record'),
     who && h('span', { id: 'who', title: user.email }, `Signed in as ${who}`))];
   if (sheet) {
@@ -125,7 +124,7 @@ function drawBar() {
     }
   }
   if (user) parts.push(h('button', { type: 'button', class: 'quiet', onclick: leave }, 'Sign out'));
-  bar.replaceChildren(...parts.filter(Boolean));
+  bar.replaceChildren(...parts);
 }
 
 async function okToLeave() {
@@ -613,7 +612,7 @@ const plannerOpen = () => layout.folded.planner === false;
 function showPlanner(open) {
   fold('planner', !open);
   $('#planner').hidden = !open;
-  drawBar();
+  $('#planner-button').hidden = open;
   (open ? $('#planner select') : $('#planner-button')).focus({ preventScroll: true });
 }
 function planner() {
@@ -1332,7 +1331,6 @@ function layoutLinks() {
       if (!(await ask('Put every section back?', h('p', {}, 'All sections return to their usual place and unfold. Nothing on the character changes.'), [['Cancel', null], ['Reset layout', 'ok', 'primary']]))) return;
       setLayout(newLayout());
       drawSheet();
-      drawBar();
     }));
 }
 
@@ -1355,7 +1353,8 @@ function drawSheet() {
   module('features', panel('Class features and species traits', 'text', field('features', { type: 'area', label: 'Class features and species traits', rows: 6 })));
   module('notes', panel('Notes', 'text', field('notes', { type: 'area', label: 'Notes', rows: 8 })));
   const zone = (name, cls = '') => h('div', { class: `col ${cls}`, 'data-zone': name });
-  main.replaceChildren(h('fieldset', { class: 'sheet', disabled: !!sheet.viewing },
+  main.replaceChildren(h('button', { type: 'button', id: 'planner-button', hidden: plannerOpen(), title: 'Archetype and prestige class requirements', onclick: () => showPlanner(true) }, 'Class planner'),
+    h('fieldset', { class: 'sheet', disabled: !!sheet.viewing },
     planner(),
     h('div', { class: 'columns top' }, zone('top1'), identity(), zone('top2')),
     module('droid', droid()),
