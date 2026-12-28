@@ -1371,7 +1371,7 @@ async function moveMenu(id, title) {
 }
 
 function layoutLinks() {
-  const all = (folded) => () => { for (const id of ['classes', 'details', ...SECTIONS]) setFolded(id, folded); };
+  const all = (folded) => () => { for (const id of SECTIONS) setFolded(id, folded); };
   return h('div', { class: 'layout-links' }, act('Fold all', all(true), { class: 'key fold-all' }), act('Unfold all', all(false), { class: 'key unfold-all' }),
     act('Reset layout', async () => {
       if (!(await ask('Put every section back?', h('p', {}, 'All sections return to their usual place and unfold. Nothing on the character changes.'), [['Cancel', null], ['Reset layout', 'ok', 'primary']]))) return;
@@ -1399,8 +1399,9 @@ function drawSheet() {
   module('gear', gear()); module('cybernetics', cybernetics()); module('class-abilities', classAbilities());
   module('features', panel('Class features and species traits', 'text', field('features', { type: 'area', label: 'Class features and species traits', rows: 6 })));
   module('notes', panel('Notes', 'text', field('notes', { type: 'area', label: 'Notes', rows: 8 })));
-  // The container at the top always holds these three.
-  const top = module('top', panel('Character', 'top-box', h('div', { class: 'columns top' }, module('classes', classes()), identity(), module('details', details()))));
+  // The container at the top always holds these three. It folds as a whole, and they stay open inside it.
+  const fixed = (id, el) => h('div', { class: 'module', 'data-module': id }, el);
+  const top = module('top', panel('Character', 'top-box', h('div', { class: 'columns top' }, fixed('classes', classes()), identity(), fixed('details', details()))));
   live(top.querySelector('.fold'), (el, c) => { el.dataset.who = [sheet.data.name || 'Unnamed character', sheet.data.species, `level ${c.level}`].filter(Boolean).join(', '); });
   const zone = (name, cls = '') => h('div', { class: `col ${cls}`, 'data-zone': name });
   main.replaceChildren(h('div', { class: 'side-tabs' },
