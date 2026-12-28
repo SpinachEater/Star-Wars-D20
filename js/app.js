@@ -6,6 +6,8 @@ import * as Health from './health.js';
 import { attackRound, newFight } from './fight.js';
 import * as Force from './force.js';
 import { WEAPON_MODS, ARMOR_MODS, SIGHTS, customLimits, customWork, countMods, modCritical, modRange, modWeight, modOf } from './armory.js';
+import { GEAR, findGear, startingCredits } from './gear.js';
+import { CYBER, findCyber, partCost } from './cyber.js';
 import { connect, Conflict } from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -900,9 +902,58 @@ function feats(path, title, names) {
 }
 const DETAIL_LISTS = { 'Skill Emphasis': 'list-skills', 'Weapon Group Proficiency': 'list-groups', ...Object.fromEntries(['Exotic Weapon Proficiency', 'Weapon Focus', 'Weapon Finesse', 'Improved Critical', 'Weapon Specialization', 'Ranged Disarm', 'Recover Weapon'].map((n) => [n, 'list-weapons'])), Cosmopolitan: 'list-skills', 'Combat Veteran': 'list-skills' };
 
+// Parts are chosen from the list; what they do goes into the totals.
+function cybernetics() {
+  const c = sheet.data;
+  const groups = [...new Set(CYBER.map((x) => x.group))];
+  const shown = (row) => (x) => !x.house || c.house || row?.base === x.name;
+  const options = (row) => groups.map((g) => [g, CYBER.filter((x) => x.group === g).filter(shown(row))]).filter(([, l]) => l.length)
+    .map(([g, l]) => h('optgroup', { label: g }, l.map((x) => h('option', { value: x.name, selected: x.name === row?.base }, x.name))));
+  const part = (row, i) => {
+    const info = findCyber(row.base);
+    const p = `cybernetics.${i}`;
+    const tick = (key, text) => h('label', { class: 'mod' }, field(`${p}.${key}`, { type: 'check', label: `${info?.name || 'Part'}: ${text}` }), ` ${text}`);
+    return h('div', { class: 'item' }, removeButton('cybernetics', i, 'part'),
+      labelled('Part', h('select', { 'aria-label': `Cybernetic part ${i + 1}`, 'data-path': `${p}.base`, onchange: (e) => { row.base = e.target.value; drawSheet(); changed(); } }, h('option', { value: '' }, 'Something else'), options(row)), 'wide'),
+      labelled(info ? 'Your notes' : 'What it is', field(`${p}.name`, {}), 'wide'),
+      info && h('p', { class: 'hint' }, `${info.effect}. Side effect if it was fitted badly: ${info.sideEffect[0].toLowerCase()}${info.sideEffect.slice(1)}.${info.dr ? ` DR ${info.dr.split('/')[0]}, ${info.dr.split('/')[1]} wound points.` : ''}`),
+      info && h('div', { class: 'ticks' }, info.group !== 'Augmentations' && info.group !== 'House document' && !info.plain && tick('duplicate', 'Looks natural'), tick('shielded', 'Ion shielding'), tick('side', 'Has its side effect')),
+      info && live(h('p', { class: 'hint' }), (el) => { const x = c.cybernetics[i] && partCost(c.cybernetics[i]); if (x) el.textContent = `${x.price.toLocaleString()} credits, and ${x.surgery.toLocaleString()} for the surgery. Treat Injury DC ${x.dc}, with the Cybernetic Surgery feat.`; }));
+  };
+  return panel('Cybernetics', 'cybernetics', c.cybernetics.map(part),
+    live(h('p', { class: 'hint', id: 'cyber' }), (el, x) => {
+      const y = x.cyber;
+      el.hidden = !y.count;
+      el.textContent = y.count ? [`${y.count} part${y.count > 1 ? 's' : ''}${y.limit === null ? '' : ` of ${y.limit} allowed`}`, `${R.signed(y.forceDice)} on Force dice results, never below 1`,
+        y.shielded ? 'DR 15 against ion weapons and +4 Fortitude against ion stun' : 'open to ion weapons, unless every part is shielded'].join('. ').concat('. When the surgery fails, tick the side effect. When it fails by 10 or more, the body rejects the part. Ability damage goes in the Now box of that ability.') : '';
+    }),
+    addButton('cybernetics', () => ({ base: '', name: '', duplicate: false, shielded: false, side: false }), 'Add part'));
+}
+
 function gear() {
+  const say = h('small', { role: 'status', id: 'gear-said' });
+  const add = (buy) => {
+    const item = findGear(pick.value);
+    if (!item) return;
+    const c = sheet.data;
+    if (buy && R.num(c.credits) < item.cost) { say.textContent = `${item.name} costs ${item.cost.toLocaleString()} credits; you have ${R.num(c.credits).toLocaleString()}.`; return; }
+    if (buy) c.credits = R.num(c.credits) - item.cost;
+    const row = c.gear.find((g) => g.name === item.name);
+    if (row) row.qty = (R.num(row.qty) || 1) + 1; else c.gear.push({ name: item.name, qty: 1, weight: item.weight });
+    drawSheet(); changed();
+    $('#gear-said').textContent = buy ? `Bought ${item.name} for ${item.cost.toLocaleString()} credits.` : `Added ${item.name}.`;
+  };
+  const pick = h('select', { 'aria-label': 'Item from the books' }, h('option', { value: '' }, 'Pick from the books…'),
+    Object.entries(GEAR).map(([g, l]) => h('optgroup', { label: g }, l.map(([name, cost]) => h('option', { value: name }, `${name} (${cost.toLocaleString()})`)))));
+  const start = live(h('div', { class: 'hint', id: 'start-credits' }), (el, c) => {
+    const x = startingCredits(sheet.data.classes, sheet.data.oldRepublic);
+    el.hidden = !x;
+    if (x) el.replaceChildren(`A new level ${c.level} character starts with ${x.credits.toLocaleString()} credits. A bank lends up to ${x.bank.toLocaleString()} at 25% interest, a loan shark up to ${x.shark.toLocaleString()} at 50%.`);
+  });
+  const jedi = live(h('label', { class: 'mod' }, field('oldRepublic', { type: 'check', label: 'Before the Empire' }), ' The game is set before the Empire (Jedi start with a fifth)'), (el) => { el.hidden = !sheet.data.classes.some((r) => /^Jedi (Consular|Guardian)$/.test(r.name)); });
   return panel('Gear', 'gear',
-    sheet.data.gear.map((_, i) => h('div', { class: 'row' },
+    h('div', { class: 'row' }, pick, h('button', { type: 'button', onclick: () => add(false) }, 'Add'), h('button', { type: 'button', onclick: () => add(true) }, 'Buy')), say,
+    sheet.data.gear.map((_, i) => h('div', { class: 'row', title: findGear(sheet.data.gear[i].name)?.note || '' },
       field(`gear.${i}.name`, { label: 'Item', placeholder: 'Item' }),
       number(`gear.${i}.qty`, 'Quantity', { placeholder: 'Qty', class: 'short' }),
       number(`gear.${i}.weight`, 'Weight each in kg', { placeholder: 'kg each', class: 'short' }), removeButton('gear', i, 'item'))),
@@ -911,7 +962,8 @@ function gear() {
       labelled('Credits', number('credits')),
       labelled('Total weight', out((c) => `${c.weight} kg`)),
       labelled('Load', out((c) => c.load)),
-      labelled('Light / medium / heavy', out((c) => `${c.loads.join(' / ')} kg`))));
+      labelled('Light / medium / heavy', out((c) => `${c.loads.join(' / ')} kg`))),
+    start, jedi);
 }
 
 function languages() {
@@ -938,7 +990,7 @@ function drawSheet() {
     force,
     h('div', { class: 'columns' },
       h('div', { class: 'col' }, feats('feats', 'Feats', R.FEATS), languages()),
-      h('div', { class: 'col' }, gear(),
+      h('div', { class: 'col' }, gear(), cybernetics(),
         classAbilities(),
         panel('Class features and species traits', 'text', field('features', { type: 'area', label: 'Class features and species traits', rows: 6 })),
         panel('Notes', 'text', field('notes', { type: 'area', label: 'Notes', rows: 8 })))));

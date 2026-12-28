@@ -5,6 +5,7 @@ import { SPECIES, SPECIES_TRAITS, FEAT_BONUSES, REPEATABLE, CLASS_FEATS, SABER_L
 import { EXTRA_FEATS } from './feats.js';
 import { MERGED, MERGED_INTO, HOUSE_CLASSES } from './house.js';
 import { SIGHTS, modOf, modRange, modCritical, modWeight } from './armory.js';
+import { cyberTotals } from './cyber.js';
 
 export const ABILITIES = [
   ['str', 'Strength'], ['dex', 'Dexterity'], ['con', 'Constitution'],
@@ -628,7 +629,9 @@ export function calculate(c) {
       if (amount) book.add(to, amount, type, v.name);
     }
   }
+  out.cyber = cyberTotals(c);
   if (c.auto) {
+    for (const b of out.cyber.bonuses) book.add(...b);
     for (const a of c.armor.filter((x) => x.worn)) for (const [to, amount, type] of findArmor(a)?.gives || []) book.add(to, amount, type, a.name || 'armor');
   }
   // Tainted at half your Wisdom in dark side points, dark at all of it (or when a check to resist failed).
@@ -713,13 +716,15 @@ export function calculate(c) {
 
   // Armor and load each set a lower speed; the slower one counts. c.speed stays the unburdened speed.
   const column = smallFolk(c) ? 1 : 0;
-  const base = filled(c.speed) && c.speed !== '' ? num(c.speed) : 10;
-  const armorSpeeds = worn.map((a) => Math.min(base, (findArmor(a)?.speed[column] ?? (parseFloat(a.speed) || base)) + 2 * modOf(a, 'speed')));
-  const loadSpeed = { Light: base, Medium: [6, 4][column], Heavy: [6, 4][column], Overloaded: 2 }[out.load];
+  const own = filled(c.speed) && c.speed !== '' ? num(c.speed) : 10;
+  const cyber = out.cyber;
+  const base = c.auto ? Math.max(0, Math.floor(((own + cyber.speed) * cyber.times - cyber.slow) * 2) / 2) : own;
+  const armorSpeeds = worn.map((a) => Math.min(base, (findArmor(a)?.speed[column] ?? (parseFloat(a.speed) || base)) + 2 * modOf(a, 'speed') + (c.auto ? cyber.speed : 0)));
+  const loadSpeed = { Light: base, Medium: [6, 4][column], Heavy: [6, 4][column], Overloaded: 2 }[out.load] + (c.auto ? cyber.speed : 0);
   out.speed = Math.min(base, loadSpeed, ...armorSpeeds);
   const slowRun = ['Heavy', 'Overloaded'].includes(out.load) || worn.some((a) => /heavy/i.test(findArmor(a)?.type || a.type));
   out.run = c.fatigued || out.load === 'Overloaded' ? 0 : (slowRun ? 3 : 4) + (has('Run') ? 1 : 0);
-  out.speedWhy = out.speed === base ? '' : loadSpeed === out.speed && loadSpeed < Math.min(base, ...armorSpeeds) ? `${out.load.toLowerCase()} load` : 'armor';
+  out.speedWhy = out.speed === base ? (base === own ? '' : 'cybernetics') : loadSpeed === out.speed && loadSpeed < Math.min(base, ...armorSpeeds) ? `${out.load.toLowerCase()} load` : 'armor';
 
   const dexDef = Math.min(mod('dex'), out.maxDex);
   out.dexDef = dexDef;
@@ -797,6 +802,9 @@ export function calculate(c) {
       total: Math.floor(ranks) + mod(ability) + extra.total + num(s.misc),
     };
   });
+  // The group's own document allows only so many augmentations.
+  out.cyber.limit = c.house ? Math.max(0, mod('con') + 1) : null;
+  if (c.house && out.cyber.count > out.cyber.limit) out.notes.push(`The house rules allow ${out.cyber.limit} implants with your Constitution; you have ${out.cyber.count}.`);
   out.points = skillBudget(c, out);
   out.due = dueFeats(c, out.level);
   out.chosen = [...c.feats, ...c.forceFeats].map(readFeat).filter((f) => f.name && !out.granted.some((g) => sameFeat(g, f))).length;
@@ -840,6 +848,8 @@ export function newCharacter(name = '') {
     forceSkills: FORCE_SKILLS.map((s) => skillRow(s.name)),
     tradition: '', // Force tradition
     factions: [], // [{name, sympathy, joined}]
+    cybernetics: [], // [{base, name, duplicate, shielded, side}]
+    oldRepublic: false, // before the Empire, which changes starting credits
     gear: [], credits: 0, languages: [], features: '', notes: '',
   };
 }

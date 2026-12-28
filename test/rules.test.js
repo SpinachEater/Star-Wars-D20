@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../js/rules.js';
 import { customLimits, customWork } from '../js/armory.js';
+import { startingCredits, GEAR, findGear } from '../js/gear.js';
+import { CYBER, partCost } from '../js/cyber.js';
 import * as L from '../js/levels.js';
 import * as H from '../js/health.js';
 import * as F from '../js/fight.js';
@@ -1022,4 +1024,39 @@ test('extra armor: worn bonuses and changes to armor', () => {
   const after = R.calculate(c);
   assert.deepEqual([after.maxDex - before.maxDex, after.checkPenalty - before.checkPenalty, after.speed - before.speed], [1, 1, 2]);
   assert.ok(after.weight < before.weight);
+});
+
+// ---------- gear, credits, cybernetics ----------
+
+test('gear: names are unique and every item has a price and a weight', () => {
+  const all = Object.values(GEAR).flat();
+  assert.equal(new Set(all.map(([n]) => n)).size, all.length);
+  for (const [n, cost, weight] of all) assert.ok(cost > 0 && weight >= 0, n);
+  assert.equal(findGear('Medpac').cost, 100);
+});
+
+test('starting credits: by level, more for nobles, less for early Jedi', () => {
+  assert.equal(startingCredits([{ name: 'Scout', level: 1 }]), null);
+  assert.deepEqual(startingCredits([{ name: 'Scout', level: 5 }]), { credits: 6500, bank: 13000, shark: 19500 });
+  assert.equal(startingCredits([{ name: 'Noble', level: 5 }]).credits, 9750);
+  assert.equal(startingCredits([{ name: 'Noble', level: 2 }, { name: 'Scout', level: 2 }]).credits, 5625);
+  assert.equal(startingCredits([{ name: 'Noble', level: 1 }, { name: 'Scout', level: 3 }]).credits, 4950);
+  assert.equal(startingCredits([{ name: 'Jedi Guardian', level: 10 }], true).credits, 7800);
+  assert.equal(startingCredits([{ name: 'Jedi Guardian', level: 20 }]).credits, 387000);
+});
+
+test('cybernetics: bonuses, side effects, speed and price', () => {
+  const c = hero();
+  const part = (base, over = {}) => ({ base, name: '', duplicate: false, shielded: false, side: false, ...over });
+  c.cybernetics = [part('Targeting eye'), part('Baseline legs package')];
+  let out = R.calculate(c);
+  assert.deepEqual([out.bonus.ranged.total, out.speed, out.cyber.forceDice, out.cyber.shielded], [1, 12, -4, false]);
+  c.cybernetics = [part('Targeting eye', { side: true, shielded: true }), part('Baseline leg', { side: true, shielded: true })];
+  out = R.calculate(c);
+  assert.deepEqual([out.bonus.ranged.total, out.speed, out.cyber.shielded], [-1, 7.5, true]);
+  assert.deepEqual(partCost(part('Baseline hand', { duplicate: true, shielded: true })), { dc: 25, price: 1750, surgery: 3000 });
+  assert.equal(partCost(part('Targeting eye', { duplicate: true })).price, 1000);
+  c.house = true;
+  assert.ok(R.calculate(c).notes.some((n) => /house rules allow 1/.test(n)));
+  assert.equal(new Set(CYBER.map((x) => x.name)).size, CYBER.length);
 });
