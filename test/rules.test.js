@@ -647,3 +647,35 @@ test('lightsaber defense feats need a lightsaber in hand', () => {
   const d = R.calculate(c).defense;
   assert.deepEqual([round(c, {}).defense - d, round(c, { weapon: 1 }).defense - d], [4, 0]);
 });
+
+// ---------- 15. movement ----------
+
+test('speed: the slower of armor and load', () => {
+  const c = hero();
+  const s = () => { const o = R.calculate(c); return [o.speed, o.run, o.speedWhy]; };
+  assert.deepEqual(s(), [10, 4, '']);
+  c.armor = [{ ...R.fillArmor('Battle armor, padded', c), worn: true }];
+  assert.deepEqual(s(), [8, 4, 'armor']);
+  c.gear = [{ name: 'Crate', qty: 1, weight: 10 }];
+  assert.deepEqual(s(), [6, 4, 'medium load']);
+  c.armor[0].worn = false; c.gear = [];
+  assert.deepEqual(s(), [10, 4, '']);
+  c.armor = [{ ...R.fillArmor('Battle armor, heavy', c), weight: 1, worn: true }];
+  assert.deepEqual(s(), [6, 3, 'armor']);
+  c.feats = [feat('Run')];
+  assert.equal(s()[1], 4);
+  c.fatigued = true;
+  assert.equal(s()[1], 0);
+});
+
+test('speed: small species and armor typed by hand', () => {
+  const c = hero({ species: 'Ewok', size: 'Small', speed: 6 });
+  c.armor = [{ name: 'Battle armor, medium', worn: true, speed: '8' }];
+  assert.equal(R.calculate(c).speed, 4);
+  c.armor = [{ name: 'Home-made plates', worn: true, speed: '5 m', type: 'Medium' }];
+  assert.equal(R.calculate(c).speed, 5);
+  c.armor = [{ name: 'Coat', worn: true, speed: '' }];
+  assert.equal(R.calculate(c).speed, 6);
+  c.gear = [{ name: 'Statue', qty: 1, weight: 500 }];
+  assert.deepEqual([R.calculate(c).speed, R.calculate(c).run], [2, 0]);
+});

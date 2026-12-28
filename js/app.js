@@ -564,7 +564,9 @@ function combat() {
     ...[['melee', 'Melee', 'Str'], ['ranged', 'Ranged', 'Dex']].map(([k, n, a]) =>
       row(n, out((c) => c.attack[k].text, 'big', `${n} attack`), part('Base', o((c) => c.bab)), part(a, o((c) => c.attack[k].ability)), part('Size', o((c) => c.size)), part('Misc.', number(`attack.${k}`, `${n} misc.`)))),
     h('div', { class: 'grid' },
-      labelled('Speed (m)', number('speed')),
+      h('label', { class: 'f' }, h('span', {}, 'Speed now'), live(h('output', { class: 'big', 'aria-label': 'Speed now' }), (el, c) => { el.textContent = `${c.speed} m`; el.title = c.speedWhy ? `Slowed by ${c.speedWhy}` : ''; }),
+        live(h('small', {}), (el, c) => { el.textContent = c.run ? `Running: ${c.speed * c.run} m a round` : 'Cannot run'; })),
+      labelled('Speed without load (m)', number('speed')),
       labelled('Base attack', out((c) => c.babText)),
       labelled('Check penalty', out((c) => c.checkPenalty || 'None')),
       labelled('Max. Dex bonus', out((c) => (c.maxDex === Infinity ? 'No limit' : R.signed(c.maxDex))))));

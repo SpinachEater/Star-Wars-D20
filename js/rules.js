@@ -587,6 +587,16 @@ export function calculate(c) {
   out.checkPenalty = -Math.max(loadPenalty, armorPenalty) || 0;
   if (unskilledPenalty) out.notes.push('Not proficient with worn armor: its penalty also applies to attacks and to every Strength and Dexterity skill.');
 
+  // Armor and load each set a lower speed; the slower one counts. c.speed stays the unburdened speed.
+  const column = smallFolk(c) ? 1 : 0;
+  const base = filled(c.speed) && c.speed !== '' ? num(c.speed) : 10;
+  const armorSpeeds = worn.map((a) => findArmor(a)?.speed[column] ?? (parseFloat(a.speed) || base));
+  const loadSpeed = { Light: base, Medium: [6, 4][column], Heavy: [6, 4][column], Overloaded: 2 }[out.load];
+  out.speed = Math.min(base, loadSpeed, ...armorSpeeds);
+  const slowRun = ['Heavy', 'Overloaded'].includes(out.load) || worn.some((a) => /heavy/i.test(findArmor(a)?.type || a.type));
+  out.run = c.fatigued || out.load === 'Overloaded' ? 0 : (slowRun ? 3 : 4) + (has('Run') ? 1 : 0);
+  out.speedWhy = out.speed === base ? '' : loadSpeed === out.speed && loadSpeed < Math.min(base, ...armorSpeeds) ? `${out.load.toLowerCase()} load` : 'armor';
+
   const dexDef = Math.min(mod('dex'), out.maxDex);
   out.dexDef = dexDef;
   out.defense = 10 + out.classDef + dexDef + size + bonus.defense.total + num(c.defenseMisc);
