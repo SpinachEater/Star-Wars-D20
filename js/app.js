@@ -632,7 +632,7 @@ function equipment() {
     ['name', 'Weapon'], labelled('From the book', picker('weapons', i, weaponList(), R.fillWeapon), 'wide'),
     labelled('Attack', line(i, (w, row) => row.attack || w.text, (w) => w.why, 'Weapon attack'), 'wide'),
     labelled('Damage', line(i, (w) => w.damage, (w) => w.damageWhy, 'Weapon damage'), 'wide'),
-    ['kind', 'Used as', 'text', [['', 'Pick one'], ['melee', 'Melee'], ['ranged', 'Ranged'], ['thrown', 'Thrown']]],
+    ['kind', 'Used as', 'text', [['', 'As in the book'], ['melee', 'Melee'], ['ranged', 'Ranged'], ['thrown', 'Thrown']]],
     ['bonus', 'Weapon bonus', 'number'], ['attack', 'Replace attack'],
     ['prof', 'Proficient', 'text', [['', 'From feats'], ['yes', 'Yes'], ['no', 'No']]],
     ['damage', 'Base damage'], ['critical', 'Critical'], ['range', 'Range'], ['type', 'Type'], ['size', 'Size'], ['weight', 'Weight (kg)', 'number'], ['special', 'Special properties'],

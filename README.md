@@ -6,6 +6,10 @@ current sheet. Every save becomes a numbered version that can be viewed and rest
 Plain HTML, CSS and JavaScript with no build step. Sign-in and storage use Firebase
 (Google sign-in and Cloud Firestore).
 
+It works out species traits, feat bonuses, weapon attacks, prestige classes, skill points, feat and
+prestige requirements, damage, dark side effects and speed. Sheets saved before those existed keep their
+totals until "Turn on automatic bonuses" is pressed.
+
 ## Connect it
 
 Until `js/config.js` holds a Firebase config, the page runs in trial mode: no sign-in, and sheets are
@@ -27,6 +31,8 @@ can read or write, and nobody can delete a sheet or alter a saved version from t
 
 - `npm start` serves the page at http://localhost:8000
 - `npm test` checks the calculations
-- `js/rules.js` holds game data and calculations, `js/store.js` saving, `js/app.js` the page
+- `js/data.js` holds the reference tables, `js/rules.js` the calculations, `js/levels.js` level-ups and new
+  characters, `js/health.js` damage and rest, `js/fight.js` attack options
+- `js/store.js` does the saving, `js/guides.js` the step-by-step dialogs, `js/app.js` the page
 
 An unofficial fan tool. It contains no book text or artwork.
