@@ -18,6 +18,9 @@ arrangement is kept in the browser, per person, and does not change the characte
 
 Each character can have a picture. The page shrinks it and keeps it inside the sheet, with every saved version.
 
+`css/theme.css` is the space look on screen; printing uses `css/style.css` alone. The title font is Saira Semi
+Condensed, under the license in `fonts/OFL.txt`.
+
 ## Connect it
 
 Until `js/config.js` holds a Firebase config, the page runs in trial mode: no sign-in, and sheets are

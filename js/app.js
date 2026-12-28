@@ -140,12 +140,13 @@ async function leave() { if (await okToLeave()) { sheet = null; await session.si
 // ---------- sign-in and character list ----------
 
 function showSignIn() {
+  document.body.dataset.side = '';
   sheet = null; store = null; user = null;
   drawBar();
   const msg = h('p', { class: 'error', role: 'alert' });
   main.replaceChildren(h('section', { class: 'signin' },
-    h('h1', {}, 'Your character sheets'),
-    h('p', {}, 'Sign in with your Google account to open them.'),
+    h('div', { class: 'crawl' }, h('h1', {}, 'Your character sheets'),
+      h('p', {}, 'Every hero, scoundrel and Sith of your campaign is on record here. Sign in with your Google account to open their files.')),
     h('button', {
       type: 'button', class: 'primary',
       onclick: async () => {
@@ -161,6 +162,7 @@ function showSignIn() {
 let showArchived = false;
 async function showList() {
   sheet = null;
+  document.body.dataset.side = '';
   drawBar();
   main.replaceChildren(h('p', { class: 'center' }, 'Loading…'));
   let all;
@@ -195,6 +197,8 @@ function begin(rec) {
   sheet = { ...rec, savedJson: rec.version ? JSON.stringify(rec.data) : '' };
   drawSheet();
   drawBar();
+  main.classList.add('ignite'); // the blades light up when a sheet is opened
+  setTimeout(() => main.classList.remove('ignite'), 700);
   scrollTo(0, 0);
 }
 const createNew = () => begin({ id: crypto.randomUUID(), version: 0, data: R.newCharacter() });
@@ -337,6 +341,7 @@ function put(path, value) {
 
 function changed() {
   calc = R.calculate(sheet.data);
+  document.body.dataset.side = calc.darkSide; // colours the blades, see theme.css
   for (const p of painters) p();
   keepDraft();
   drawBar();
@@ -1343,6 +1348,7 @@ function drawSheet() {
   painters = [];
   modules = {};
   calc = R.calculate(sheet.data);
+  document.body.dataset.side = calc.darkSide;
   const y = scrollY;
   const planY = $('#planner')?.scrollTop || 0;
   const usesForce = calc.forceLevel > 0 || sheet.data.forceFeats.length || sheet.data.feats.some((f) => f.name === 'Force-Sensitive')

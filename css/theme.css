@@ -1,0 +1,88 @@
+/* The look on screen: deep space, gold titles and a blade under each section title. Loaded for screens
+   only, so printing stays black on white. All of it is drawn here; there is no borrowed artwork. */
+@font-face { font-family: "Saira Semi Condensed"; font-weight: 600; font-display: swap; src: url("../fonts/saira-semi-condensed-latin-600-normal.woff2") format("woff2"); }
+
+:root {
+  color-scheme: dark;
+  --ink: #e6edf3; --paper: #101922; --page: #04060b; --line: #3a4d5f; --soft: #1a2631;
+  --accent: #86ccff; --gold: #ffd94d; --bad: #ff8f80; --muted: #a3b4c3;
+  --on-gold: #1b1503; --well: #080e15;
+  --blade: #4db5ff; --core: #e9f6ff;
+  --title: "Saira Semi Condensed", "Segoe UI", system-ui, sans-serif;
+}
+/* The blade follows the character: blue, violet once tainted, red on the dark side. */
+body[data-side=tainted] { --blade: #b06bff; --core: #f5ecff; }
+body[data-side=dark] { --blade: #ff3b30; --core: #ffe9e6; }
+
+/* space: stars and the lit edge of a planet, all behind the page and still */
+body::before, body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+html { background: var(--page); }
+body { background: none; }
+body::before { background: url("stars.svg"); }
+body::after { background: radial-gradient(circle at 88% 190%, #0a1420 0 58%, #6fb7e8 58.15%, #1c4a70 58.6%, #0b2136 61%, transparent 68%); }
+
+/* the bar */
+#bar { background: #070c12; border-bottom: 1px solid var(--line); }
+#bar button { color: var(--ink); }
+#bar .brand { color: var(--gold); font-family: var(--title); font-size: 1.15rem; letter-spacing: .09em; text-transform: uppercase; }
+
+/* text and controls */
+h1, h2, dialog h3, .panel h3, .force > summary { font-family: var(--title); font-weight: 600; letter-spacing: .06em; }
+h1, h2, .force > summary { color: var(--gold); text-transform: uppercase; }
+h1 { letter-spacing: .1em; }
+button { background: #1b2937; }
+button:hover:not(:disabled) { background: #24374a; border-color: var(--accent); }
+button.quiet, .x, button.quiet:hover:not(:disabled) { background: none; }
+button.primary, #bar button.primary, #planner-button { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
+button.primary:hover:not(:disabled), #planner-button:hover:not(:disabled) { background: #ffe785; border-color: #ffe785; }
+input, select, textarea { background: var(--well); }
+input:hover, select:hover, textarea:hover { border-color: #5f7a92; }
+input[type=checkbox] { accent-color: var(--gold); }
+option, optgroup { background: var(--paper); color: var(--ink); }
+::placeholder { color: #8496a6; }
+output.big { color: #fff; }
+.is-true span { color: #7be0a0; }
+.notice { background: #33290c; border-left: 3px solid var(--gold); }
+.skills tr.over { background: #45201d; }
+tbody tr, .line, .fight, .damage { border-color: #22313f; }
+
+/* sections */
+.panel, .signin, .list, .force > summary { border: 1px solid #26384a; box-shadow: 0 6px 20px #0008; }
+.top-box .panel { box-shadow: none; } .top-box .module > .panel { border: 0; }
+.panel > h2, .force > summary { position: relative; }
+.panel > h2::after, .force > summary::after {
+  content: ""; position: absolute; left: 0; bottom: -.35rem; width: min(100%, 15rem); height: 2px; border-radius: 2px; transform-origin: left;
+  background: linear-gradient(90deg, var(--core), var(--blade) 85%, transparent); box-shadow: 0 0 6px var(--blade), 0 0 12px var(--blade);
+}
+.panel > h2 { margin-bottom: .9rem; } .panel > h2:has(> .fold) { display: flow-root; margin-bottom: .9rem; }
+.force > summary::after { left: .8rem; bottom: .35rem; }
+.folded > .panel > h2 { margin-bottom: 0; } .folded > .panel > h2::after, .force:not([open]) > summary::after { display: none; }
+.top-box > h2::after { display: none; } .module:not(.folded) > .top-box > h2 { margin-bottom: .8rem !important; }
+.columns.top { border-top: 1px solid var(--blade); box-shadow: 0 -1px 8px -1px var(--blade); }
+.ignite .panel > h2::after, .ignite .force > summary::after { animation: ignite .45s ease-out both; }
+@keyframes ignite { from { transform: scaleX(0); } }
+.folded > .top-box > h2 > .fold::after { color: var(--ink); font-family: "Segoe UI", system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
+
+.portrait img { border: 1px solid var(--blade); box-shadow: 0 0 10px -2px var(--blade); }
+.identity input { font-family: var(--title); font-size: 1.15rem; letter-spacing: .04em; color: #fff; }
+.dragging [data-zone] { outline-color: var(--accent); }
+.drop-line { box-shadow: 0 0 10px var(--gold); }
+#planner { background: #0c141cf7; box-shadow: 4px 0 24px #000a; }
+#toast { background: #1f3242; border: 1px solid var(--accent); }
+
+dialog { background: var(--paper); border: 1px solid var(--line); box-shadow: 0 10px 60px #000; }
+dialog::backdrop { background: rgb(2 4 9 / .78); }
+
+/* sign-in: words tilting away into the distance */
+.signin { background: none; border: 0; box-shadow: none; text-align: center; perspective: 420px; }
+.signin .crawl { transform: rotateX(24deg); transform-origin: 50% 100%; margin-bottom: 1.2rem; color: var(--gold); }
+.signin h1 { font-size: 2.3rem; line-height: 1.15; } .signin .crawl p { font: 600 1.15rem/1.5 var(--title); max-width: 25em; margin: 0 auto; }
+.signin button.primary { font-size: 1.05rem; padding: .7rem 1.4rem; }
+.list { background: #101922f2; }
+
+@media (max-width: 860px) {
+  #bar .brand { font-size: 1rem; }
+  .signin h1 { font-size: 1.7rem; }
+  .skills td:nth-child(8), .skills thead th:nth-child(8) { box-shadow: -6px 0 6px -6px #000; }
+}
+@media (prefers-reduced-motion: reduce) { .ignite * { animation: none !important; } }
