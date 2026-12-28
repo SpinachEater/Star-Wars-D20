@@ -564,3 +564,26 @@ test('rest heals up to the totals', () => {
   c.wounds.current = -2;
   assert.equal(H.rest(c, 48).data.wounds.current, -2);
 });
+
+// ---------- 12. dark side ----------
+
+test('dark side: tainted at half Wisdom, dark at full Wisdom', () => {
+  const c = hero({ classes: [{ name: 'Jedi Consular', level: 5 }], forceFeats: [feat('Alter')] });
+  c.abilities.wis.score = 13;
+  const at = (dsp, over = {}) => {
+    const out = R.calculate({ ...c, darkSidePoints: dsp, ...over });
+    const b = (n) => out.forceSkills[c.forceSkills.findIndex((s) => s.name === n)].bonus;
+    return [out.darkSide, b('Force Grip'), b('Heal Another'), b('Move Object')];
+  };
+  assert.deepEqual(at(0), ['', 0, 0, 0]);
+  assert.deepEqual(at(5), ['', 0, 0, 0]);
+  assert.deepEqual(at(6), ['tainted', 2, -4, 0]);
+  assert.deepEqual(at(13), ['dark', 4, -8, 0]);
+  assert.deepEqual(at(3, { turnedDark: true }), ['dark', 4, -8, 0]);
+  assert.deepEqual(at(13, { auto: false }), ['dark', 0, 0, 0]);
+});
+
+test('dark side: adds to Malevolent', () => {
+  const c = hero({ darkSidePoints: 10, forceFeats: [feat('Malevolent')] });
+  assert.equal(R.calculate(c).forceSkills[c.forceSkills.findIndex((s) => s.name === 'Fear')].bonus, 6);
+});

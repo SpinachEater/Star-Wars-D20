@@ -136,6 +136,7 @@ export const FORCE_SKILLS = [
   fs('See Force', 'wis', 'Sense', true),
   fs('Telepathy', 'wis', 'Sense', true),
 ];
+const LIGHT_SKILLS = new Set(['Heal Another']);
 // From the Dark Side update. Not on every sheet; they can be added as rows.
 export const EXTRA_FORCE_SKILLS = [
   fs('Alchemy', 'int', 'Force-Sensitive', false, true),
@@ -507,6 +508,19 @@ export function calculate(c) {
       for (const [to, amount, type] of featBonuses(f)) book.add(to, amount, type, f.name);
     });
   }
+  // Tainted at half your Wisdom in dark side points, dark at all of it (or when a check to resist failed).
+  const wisdom = num(c.abilities.wis.score) + (adjust.wis || 0);
+  const dsp = num(c.darkSidePoints);
+  out.darkSide = c.turnedDark || (dsp > 0 && dsp >= wisdom) ? 'dark' : dsp > 0 && dsp >= Math.floor(wisdom / 2) ? 'tainted' : '';
+  out.darkAt = { tainted: Math.max(1, Math.floor(wisdom / 2)), dark: Math.max(1, wisdom) };
+  if (c.auto && out.darkSide) {
+    const [dark, light] = out.darkSide === 'dark' ? [4, -8] : [2, -4];
+    for (const s of c.forceSkills) {
+      const info = getForceSkill(s.name);
+      if (info?.dark) book.add(s.name, dark, '', out.darkSide === 'dark' ? 'dark side' : 'dark side taint');
+      if (LIGHT_SKILLS.has(s.name)) book.add(s.name, light, '', out.darkSide === 'dark' ? 'dark side' : 'dark side taint');
+    }
+  }
   const has = (name) => owned.some((f) => f.name === name);
   if (has('Fame') && has('Infamy')) out.notes.push('Fame and Infamy cannot both be taken.');
   out.bonuses = book.all;
@@ -672,6 +686,7 @@ export function newCharacter(name = '') {
     goal: '', // prestige class being aimed for
     skillPointsMisc: 0,
     fatigued: false,
+    turnedDark: false, // failed a check to resist the dark side
     defenseMisc: 0, initiativeMisc: 0, reputationMisc: 0, speed: 10,
     forcePoints: 0, darkSidePoints: 0,
     saves: { fort: 0, ref: 0, will: 0 },

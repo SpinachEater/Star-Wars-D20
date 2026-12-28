@@ -401,7 +401,7 @@ function autoSwitch() {
   const on = sheet.data.auto;
   const set = (v) => { put('auto', v); drawSheet(); changed(); };
   return h('div', { class: on ? 'hint' : 'notice' },
-    on ? 'Species and feat bonuses are added to the totals for you. ' : 'Species and feat bonuses are not added to this sheet yet. ',
+    on ? 'Species, feat and dark side modifiers are added to the totals for you. ' : 'Species, feat and dark side modifiers are not added to this sheet yet. ',
     h('button', { type: 'button', class: on ? 'quiet' : '', onclick: async () => {
       if (on) { set(false); return; }
       const list = R.calculate({ ...sheet.data, auto: true }).bonuses;
@@ -487,6 +487,11 @@ function classes() {
       labelled('Next level at', out((c) => (c.nextXp ? c.nextXp.toLocaleString() : 'Top level'))),
       labelled('Force points', stepper('forcePoints', 'Force points')),
       labelled('Dark side points', stepper('darkSidePoints', 'Dark side points')),
+      h('label', { class: 'f' }, h('span', {}, 'Dark side'), live(h('output', { id: 'dark' }), (el, c) => {
+        el.textContent = { '': 'Untouched', tainted: 'Tainted', dark: 'Dark' }[c.darkSide];
+        el.title = `Tainted from ${c.darkAt.tainted} points, dark from ${c.darkAt.dark}.`;
+        el.className = c.darkSide ? 'bad' : '';
+      }), h('small', {}, 'Fell in a Wisdom check'), field('turnedDark', { type: 'check' })),
       h('label', { class: 'f' }, h('span', {}, 'Reputation'), withWhy((c) => R.signed(c.rep), (c) => c.bonus.rep.why), h('small', {}, 'Misc.'), number('reputationMisc'))),
     live(h('div', { class: 'notes', role: 'status' }), (el, c) => {
       const text = c.notes.join('\n');
