@@ -1,7 +1,7 @@
 // Game data and calculations. No DOM and no storage in here, so it can be tested on its own.
 // Numbers follow the 2002 Revised Core Rulebook; table numbers are noted beside each block.
 
-import { SPECIES_TRAITS, FEAT_BONUSES, REPEATABLE, CLASS_FEATS, SABER_LEVELS, WEAPONS, ARMOR as ARMOR_LIST, PRESTIGE, CLASS_POINTS } from './data.js';
+import { SPECIES_TRAITS, FEAT_BONUSES, REPEATABLE, CLASS_FEATS, SABER_LEVELS, WEAPONS, ARMOR as ARMOR_LIST, PRESTIGE, CLASS_POINTS, CLASS_DUE, FEAT_NEEDS, KNIGHT_FEAT, JEDI_CLASSES, SITH_CLASSES } from './data.js';
 
 export const ABILITIES = [
   ['str', 'Strength'], ['dex', 'Dexterity'], ['con', 'Constitution'],
@@ -222,7 +222,9 @@ export function readFeat(row) {
   return joined ? { name: joined, detail: '' } : { name: text, detail };
 }
 export const featText = (f) => (f.detail ? `${f.name} (${f.detail})` : f.name);
-export const sameFeat = (a, b) => featText(a).toLowerCase() === featText(b).toLowerCase();
+// "simple" and "simple weapons" are the same group.
+const featKey = (f) => featText(f).toLowerCase().replace(/ (weapons|bladed)\b|[,-]/g, '').replace(/\s+/g, ' ');
+export const sameFeat = (a, b) => featKey(a) === featKey(b);
 
 // Feats that come with the species or class, without spending a choice.
 export function grantedFeats(c) {
@@ -261,6 +263,74 @@ export function featBonuses(f) {
     return to ? [[to, 3, 'competence']] : [];
   }
   return FEAT_BONUSES[f.name] || [];
+}
+
+// ---------- feats to choose and requirements ----------
+
+const levelsIn = (c, set) => c.classes.reduce((t, r) => t + (!r.custom && set.has(r.name) ? classRow(r).level : 0), 0);
+
+// One entry per feat the character may choose: {kind, from}
+export function dueFeats(c, level) {
+  const res = [];
+  if (level > 0) res.push({ kind: 'Feat', from: '1st level' });
+  if (level > 0 && c.species === 'Human') res.push({ kind: 'Feat', from: 'Human' });
+  for (let l = 3; l <= level; l += 3) res.push({ kind: 'Feat', from: `level ${l}` });
+  for (const r of c.classes.filter((x) => !x.custom)) {
+    for (const [l, kind] of CLASS_DUE[r.name] || PRESTIGE[r.name]?.due || []) if (l <= num(r.level)) res.push({ kind, from: `${r.name} ${l}` });
+  }
+  if (levelsIn(c, JEDI_CLASSES) >= 7) res.push({ kind: KNIGHT_FEAT, from: 'Jedi level 7' });
+  return res;
+}
+
+// "Knowledge:sith" finds the best Knowledge row with that specialty.
+function ranksIn(c, target) {
+  const [name, spec] = target.split(':');
+  return Math.max(0, ...[...c.skills, ...c.forceSkills]
+    .filter((s) => s.name === name && (!spec || String(s.spec || '').toLowerCase().includes(spec))).map((s) => num(s.ranks)));
+}
+
+// Compares needs with the sheet. Each line is {text, ok}; ok is null where only the GM can tell.
+export function checkNeeds(c, out, needs, feat = null) {
+  const lines = [];
+  const say = (ok, text) => lines.push({ ok, text });
+  const owned = out.feats;
+  const holds = (wanted) => owned.some((f) => sameFeat(f, readFeat(wanted)) || (!wanted.includes('(') && f.name === wanted));
+  for (const [k, label] of ABILITIES) if (needs[k]) say(out.ability[k].base >= needs[k], `${label} ${needs[k]}`);
+  if (needs.bab) say(out.bab >= needs.bab, `base attack bonus +${needs.bab}`);
+  if (needs.force) say(out.forceLevel >= needs.force, `Force level ${needs.force}`);
+  if (needs.jedi) say(levelsIn(c, JEDI_CLASSES) >= needs.jedi, `${needs.jedi} Jedi ${needs.jedi === 1 ? 'level' : 'levels'}`);
+  if (needs.sith) say(levelsIn(c, SITH_CLASSES) >= needs.sith, `${needs.sith} Sith class levels`);
+  for (const [skill, ranks] of Object.entries(needs.skills || {})) {
+    const have = ranksIn(c, skill);
+    say(have >= ranks, `${skill.replace(/:(.*)/, ' ($1)')} ${ranks} ${ranks === 1 ? 'rank' : 'ranks'}${have < ranks && have ? ` (you have ${have})` : ''}`);
+  }
+  for (const f of needs.feats || []) say(holds(f), f);
+  if (needs.any) say(needs.any.some(holds), `one of ${needs.any.join(', ')}`);
+  if (needs.saber) say(holds('Exotic Weapon Proficiency (lightsaber)') || holds('Exotic Weapon Proficiency (double lightsaber)'), 'Exotic Weapon Proficiency (lightsaber)');
+  if (needs.proficient && feat?.detail) {
+    const info = findWeapon({ name: feat.detail });
+    if (info) say(isProficient(owned, info), `proficiency with ${info.name.toLowerCase()}`);
+  }
+  if (needs.dsp) say(num(c.darkSidePoints) >= needs.dsp, `${needs.dsp} dark side points`);
+  return lines;
+}
+
+// Problems with the feats typed in, by row: {feats: [text], forceFeats: [text]}
+function featProblems(c, out) {
+  const seen = [];
+  const free = grantedFeats(c);
+  const look = (row) => {
+    const f = readFeat(row);
+    if (!f.name || free.some((g) => sameFeat(g, f))) return '';
+    const twice = !REPEATABLE.has(f.name) && seen.some((o) => sameFeat(o, f));
+    seen.push(f);
+    if (twice) return 'Listed twice.';
+    const needs = { ...FEAT_NEEDS[f.name] };
+    if (f.name === 'Exotic Weapon Proficiency' && sameWeapon(f.detail, 'lightsaber')) needs.dex = 11;
+    const missing = checkNeeds(c, out, needs, f).filter((l) => l.ok === false).map((l) => l.text);
+    return missing.length ? `Needs ${missing.join(', ')}.` : '';
+  };
+  return { feats: c.feats.map(look), forceFeats: c.forceFeats.map(look) };
 }
 
 // ---------- skill points ----------
@@ -550,6 +620,9 @@ export function calculate(c) {
     };
   });
   out.points = skillBudget(c, out);
+  out.due = dueFeats(c, out.level);
+  out.chosen = [...c.feats, ...c.forceFeats].map(readFeat).filter((f) => f.name && !out.granted.some((g) => sameFeat(g, f))).length;
+  out.featProblems = featProblems(c, out);
   return out;
 }
 

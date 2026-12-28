@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../js/rules.js';
-import { SPECIES_TRAITS, FEAT_BONUSES, CLASS_FEATS, WEAPONS, ARMOR, WEAPON_GROUPS, PRESTIGE } from '../js/data.js';
+import { SPECIES_TRAITS, FEAT_BONUSES, CLASS_FEATS, WEAPONS, ARMOR, WEAPON_GROUPS, PRESTIGE, FEAT_NEEDS } from '../js/data.js';
 
 const hero = (over = {}) => ({ ...R.newCharacter('Test'), ...over });
 const withScores = (scores) => {
@@ -358,4 +358,45 @@ test('skill points: spent', () => {
   assert.deepEqual(R.calculate(c).points, { earned: 16, spent: 9, left: 7 });
   c.skillPointsMisc = -8;
   assert.equal(R.calculate(c).points.left, -1);
+});
+
+// ---------- 6. feat count and requirements ----------
+
+test('feats due: levels, Human, class and Jedi knight feat', () => {
+  const count = (over) => R.calculate(hero(over)).due.length;
+  assert.equal(count({ classes: [{ name: 'Noble', level: 1 }] }), 1);
+  assert.equal(count({ classes: [{ name: 'Noble', level: 1 }], species: 'Human' }), 2);
+  assert.equal(count({ classes: [{ name: 'Soldier', level: 6 }] }), 3 + 4);
+  assert.equal(count({ classes: [{ name: 'Jedi Guardian', level: 6 }] }), 3 + 4);
+  assert.equal(count({ classes: [{ name: 'Jedi Guardian', level: 7 }] }), 3 + 5);
+  assert.equal(count({ classes: [{ name: 'Scout', level: 5 }, { name: 'Elite Trooper', level: 2 }] }), 3 + 1 + 1);
+});
+
+test('feats chosen: the free ones do not count, however they are typed', () => {
+  const c = hero({ classes: [{ name: 'Noble', level: 1 }], feats: [feat('Weapon Group Proficiency', 'simple'), feat('Weapon Group Proficiency (blaster pistols)'), feat('Alertness'), feat('')] });
+  assert.equal(R.calculate(c).chosen, 1);
+});
+
+test('feat requirements: every name is real', () => {
+  const real = [...R.FEATS, ...R.FORCE_FEATS];
+  for (const [name, needs] of Object.entries(FEAT_NEEDS)) {
+    assert.ok(real.includes(name), name);
+    for (const f of needs.feats || []) assert.ok(real.includes(R.readFeat(f).name), `${name}: ${f}`);
+    for (const s of Object.keys(needs.skills || {})) assert.ok(R.getSkill(s) || R.getForceSkill(s), s);
+  }
+});
+
+test('feat requirements: warnings', () => {
+  const problem = (c, i = 0) => R.calculate(c).featProblems.feats[i];
+  const c = hero({ classes: [{ name: 'Soldier', level: 1 }], feats: [feat('Mobility')] });
+  assert.equal(problem(c), 'Needs Dexterity 13, Dodge.');
+  c.abilities.dex.score = 13; c.feats.push(feat('Dodge'));
+  assert.equal(problem(c), '');
+  assert.equal(problem(hero({ classes: [{ name: 'Noble', level: 4 }], feats: [feat('Weapon Focus', 'blaster rifle')] })), 'Needs proficiency with blaster rifle.');
+  assert.equal(problem(hero({ feats: [feat('Run'), feat('run')] }), 1), 'Listed twice.');
+  assert.equal(problem(hero({ feats: [feat('Toughness'), feat('Toughness')] }), 1), '');
+  // Free from the class, so nothing to check.
+  assert.equal(problem(hero({ classes: [{ name: 'Jedi Consular', level: 1 }], feats: [feat('Exotic Weapon Proficiency', 'lightsaber')] })), '');
+  const f = hero({ classes: [{ name: 'Fringer', level: 1 }] }); f.forceFeats = [feat('Alter')];
+  assert.equal(R.calculate(f).featProblems.forceFeats[0], 'Needs Force level 1, Force-Sensitive.');
 });

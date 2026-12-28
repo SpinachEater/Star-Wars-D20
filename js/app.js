@@ -601,7 +601,8 @@ function feats(path, title, names) {
         const gives = R.featBonuses(f);
         el.textContent = gives.length ? gives.map(([to, n]) => bonusText(to, n)).join(', ')
           : DETAIL_LISTS[f.name] && !f.detail ? `Pick the ${DETAIL_LISTS[f.name] === 'list-skills' ? 'skill' : DETAIL_LISTS[f.name] === 'list-groups' ? 'group' : 'weapon'} in the detail box.` : '';
-      }));
+      }),
+      live(h('small', { class: 'bad' }), (el, c) => { el.textContent = c.featProblems[path][i] || ''; }));
   });
   return panel(title, 'feats',
     h('datalist', { id: `list-${path}` }, names.map((n) => h('option', { value: n }))),
@@ -612,6 +613,13 @@ function feats(path, title, names) {
         el.textContent = c.granted.length ? `Already yours from species and class: ${c.granted.map(R.featText).join(', ')}.` : '';
       }),
     ],
+    live(h('p', { class: 'due' }), (el, c) => {
+      const left = c.due.length - c.chosen;
+      const kinds = new Map();
+      for (const d of c.due) kinds.set(d.kind, [...(kinds.get(d.kind) || []), d.from]);
+      el.textContent = `Feats to choose: ${c.due.length}. Chosen: ${c.chosen}${left > 0 ? `, ${left} left` : left < 0 ? `, ${-left} too many` : ''}. ${path === 'feats' ? [...kinds].map(([k, from]) => `${k}: ${from.join(', ')}`).join('. ') : ''}`;
+      el.classList.toggle('bad', left < 0);
+    }),
     rows, addButton(path, () => ({ name: '', detail: '' }), 'Add feat'));
 }
 const DETAIL_LISTS = { 'Skill Emphasis': 'list-skills', 'Weapon Group Proficiency': 'list-groups', ...Object.fromEntries(['Exotic Weapon Proficiency', 'Weapon Focus', 'Weapon Finesse', 'Improved Critical'].map((n) => [n, 'list-weapons'])) };
