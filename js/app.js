@@ -2,6 +2,7 @@ import * as R from './rules.js';
 import { SPECIES_TRAITS, WEAPON_GROUPS, WEAPONS, ARMOR, PRESTIGE } from './data.js';
 import { makeGuides } from './guides.js';
 import * as Health from './health.js';
+import { attackRound, newFight } from './fight.js';
 import { connect, Conflict } from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -170,6 +171,7 @@ async function showList() {
 
 function begin(rec) {
   hit.said = '';
+  fight = newFight();
   sheet = { ...rec, savedJson: rec.version ? JSON.stringify(rec.data) : '' };
   drawSheet();
   drawBar();
@@ -568,6 +570,40 @@ function combat() {
       labelled('Max. Dex bonus', out((c) => (c.maxDex === Infinity ? 'No limit' : R.signed(c.maxDex))))));
 }
 
+// Choices for this round only; they are not saved with the sheet.
+let fight = newFight();
+function attackOptions() {
+  const list = sheet.data.weapons;
+  const known = list.map((w, i) => [i, w.name || `Weapon ${i + 1}`]).filter(([i]) => calc.weapons[i]?.kind);
+  if (!known.length) return null;
+  if (!known.some(([i]) => i === fight.weapon)) fight.weapon = known[0][0];
+  if (typeof fight.other === 'number' && !known.some(([i]) => i === fight.other)) fight.other = '';
+  const has = (n) => calc.feats.some((f) => f.name === n);
+  const paint = () => { for (const p of painters) p(); };
+  const pick = (key, label, options) => labelled(label, h('select', { 'aria-label': label, onchange: (e) => { fight[key] = /^\d+$/.test(e.target.value) ? Number(e.target.value) : e.target.value; paint(); } },
+    options.map(([v, t]) => h('option', { value: String(v), selected: v === fight[key] }, t))));
+  const box = (key, label) => h('label', { class: 'inline' }, h('input', { type: 'checkbox', checked: fight[key], onchange: (e) => { fight[key] = e.target.checked; paint(); } }), ` ${label}`);
+  const amount = (key, label) => labelled(label, h('input', { type: 'number', min: 0, 'aria-label': label, value: fight[key], oninput: (e) => { fight[key] = e.target.value; paint(); } }));
+  return h('div', { class: 'fight' }, h('h3', {}, 'This round'),
+    h('div', { class: 'grid' },
+      pick('weapon', 'Main weapon', known),
+      pick('other', 'Second weapon', [['', 'None'], ['double', 'Other end of a double weapon'], ...known]),
+      pick('stance', 'Stance', [['', 'Normal'], ['defensive', 'Fight defensively'], ['total', 'Total defense'], ['charge', 'Charge']]),
+      pick('shots', 'Shooting', [['', 'Normal'], ['multi', 'Multifire'], ['auto', 'Autofire'], ['rapid', 'Rapid Shot']]),
+      amount('distance', 'Distance (m)'),
+      live(h('div', {}, amount('expertise', 'Combat Expertise')), (el, c) => { el.hidden = !c.feats.some((f) => f.name === 'Combat Expertise'); }),
+      live(h('div', {}, amount('power', 'Power Attack')), (el, c) => { el.hidden = !c.feats.some((f) => f.name === 'Power Attack'); })),
+    box('flanking', 'Flanking'), box('higher', 'Higher ground'), box('prone', 'You are prone'), has('Dodge') && box('dodge', 'Facing your Dodge opponent'),
+    live(h('div', { id: 'round', role: 'status' }), (el, c) => {
+      const r = attackRound(sheet.data, c, fight);
+      el.replaceChildren(...(r ? [
+        ...r.lines.map((l) => h('p', {}, `${l.name}: `, h('b', {}, l.text), l.damage ? `, damage ${l.damage}` : '')),
+        h('p', {}, 'Defense: ', h('b', {}, String(r.defense))),
+        h('p', { class: 'hint' }, [r.why, r.defenseWhy && `Defense ${r.defenseWhy}`].filter(Boolean).join('. ')),
+        ...r.notes.map((n) => h('p', { class: 'warn' }, n))] : []));
+    }));
+}
+
 const BLANK_WEAPON = { base: '', kind: '', name: '', attack: '', bonus: 0, prof: '', damage: '', critical: '', range: '', type: '', size: '', weight: '', special: '' };
 const BLANK_ARMOR = { base: '', name: '', type: '', maxDex: '', dr: '', penalty: '', speed: '', weight: '', special: '', worn: true, proficient: true };
 
@@ -583,7 +619,7 @@ function equipment() {
   const armorList = () => ['Light', 'Medium', 'Heavy', 'Powered'].map((g) => h('optgroup', { label: g },
     ARMOR.filter((x) => x.type === g).map((x) => h('option', { value: x.name }, x.name))));
   const box = (path, i, what, fields) => h('div', { class: 'item' }, removeButton(path, i, what),
-    fields.map((f) => (Array.isArray(f) ? labelled(f[1], field(`${path}.${i}.${f[0]}`, { type: f[2], options: f[3] }), ['name', 'special'].includes(f[0]) ? 'wide' : '') : f)));
+    fields.map((f) => (Array.isArray(f) ? labelled(f[1], field(`${path}.${i}.${f[0]}`, { type: f[2], options: f[3], redraw: f[0] === 'kind' }), ['name', 'special'].includes(f[0]) ? 'wide' : '') : f)));
   const line = (i, get, why, label) => live(h('output', { class: 'big', 'aria-label': `${label} ${i + 1}` }), (el, c) => {
     const w = c.weapons[i];
     if (!w) return;
@@ -608,7 +644,8 @@ function equipment() {
     sheet.data.armor.map((_, i) => armor(i)),
     h('datalist', { id: 'list-weapons' }, WEAPONS.map((x) => h('option', { value: x.name }))),
     addButton('weapons', () => ({ ...BLANK_WEAPON }), 'Add weapon'),
-    addButton('armor', () => ({ ...BLANK_ARMOR }), 'Add armor'));
+    addButton('armor', () => ({ ...BLANK_ARMOR }), 'Add armor'),
+    attackOptions());
 }
 
 function skillTable(path, title, force) {

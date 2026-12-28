@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as R from '../js/rules.js';
 import * as L from '../js/levels.js';
 import * as H from '../js/health.js';
+import * as F from '../js/fight.js';
 import { SPECIES_TRAITS, FEAT_BONUSES, CLASS_FEATS, WEAPONS, ARMOR, WEAPON_GROUPS, PRESTIGE, FEAT_NEEDS } from '../js/data.js';
 
 const hero = (over = {}) => ({ ...R.newCharacter('Test'), ...over });
@@ -595,4 +596,54 @@ test('Force Points: at most 5 without Force-Sensitive', () => {
   assert.deepEqual([warned({ forcePoints: 5 }), warned({ forcePoints: 6 })], [false, true]);
   assert.equal(warned({ forcePoints: 6, feats: [feat('Force-Sensitive')] }), false);
   assert.equal(warned({ forcePoints: 9, classes: [{ name: 'Force Adept', level: 1 }] }), false);
+});
+
+// ---------- 14. combat options ----------
+
+const round = (c, opts) => F.attackRound(c, R.calculate(c), { ...F.newFight(), ...opts });
+
+test('two weapons: the whole table', () => {
+  const t = F.twoWeaponPenalty;
+  assert.deepEqual([t(false, false, false), t(true, false, false), t(false, true, false), t(false, false, true)], [[-6, -10], [-4, -8], [-6, -6], [-4, -8]]);
+  assert.deepEqual([t(true, true, false), t(true, false, true), t(false, true, true), t(true, true, true)], [[-4, -4], [-2, -6], [-4, -4], [-2, -2]]);
+});
+
+test('two weapons: off hand and damage', () => {
+  const c = hero({ classes: [{ name: 'Soldier', level: 6 }] });
+  c.abilities.str.score = 16;
+  c.weapons = [R.fillWeapon('Vibroblade'), R.fillWeapon('Vibrodagger')];
+  const r = round(c, { other: 1 });
+  assert.deepEqual(r.lines.map((l) => [l.text, l.damage]), [['+5/+0', '2d6+3'], ['+1', '2d4+1']]);
+  c.weapons = [R.fillWeapon('Quarterstaff')];
+  c.feats = ['Ambidexterity', 'Two-Weapon Fighting', 'Improved Two-Weapon Fighting'].map((n) => feat(n));
+  assert.deepEqual(round(c, { other: 'double' }).lines.map((l) => [l.text, l.damage]), [['+7/+2', '1d6+4'], ['+7/+2', '1d6+1']]);
+});
+
+test('range: the book example, a blaster pistol at 38 m takes -6', () => {
+  const c = armed('Blaster pistol', { classes: [{ name: 'Soldier', level: 1 }] });
+  assert.equal(round(c, { distance: 38 }).lines[0].text, '\u22125');
+  assert.equal(round(c, { distance: 9 }).lines[0].text, '+1');
+  assert.match(round(c, { distance: 101 }).notes[0], /Out of range/);
+  c.feats = [feat('Point Blank Shot'), feat('Far Shot')];
+  assert.deepEqual([round(c, { distance: 9 }).lines[0].text, round(c, { distance: 9 }).lines[0].damage, round(c, { distance: 38 }).lines[0].text], ['+2', '3d6+1', '\u22123']);
+});
+
+test('stances and rapid fire', () => {
+  const c = armed('Blaster rifle', { classes: [{ name: 'Soldier', level: 6 }] });
+  const d = R.calculate(c).defense;
+  const r = (o) => { const x = round(c, o); return [x.lines[0]?.text, x.defense - d]; };
+  assert.deepEqual(r({ stance: 'defensive' }), ['+2/\u22123', 2]);
+  assert.deepEqual(r({ stance: 'total' }), [undefined, 4]);
+  assert.deepEqual(r({ stance: 'charge' }), ['+8', -2]);
+  assert.deepEqual(r({ shots: 'multi' }), ['+2/+2/\u22123', 0]);
+  assert.match(round(c, { shots: 'auto' }).notes[0], /autofire/);
+  c.feats = [feat('Multishot')];
+  assert.equal(r({ shots: 'multi' })[0], '+4/+4/\u22121');
+});
+
+test('lightsaber defense feats need a lightsaber in hand', () => {
+  const c = hero({ classes: [{ name: 'Jedi Guardian', level: 7 }], forceFeats: [feat('Lightsaber Defense'), feat('Knight Defense')] });
+  c.weapons = [R.fillWeapon('Lightsaber'), R.fillWeapon('Blaster pistol')];
+  const d = R.calculate(c).defense;
+  assert.deepEqual([round(c, {}).defense - d, round(c, { weapon: 1 }).defense - d], [4, 0]);
 });

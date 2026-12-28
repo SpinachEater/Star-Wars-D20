@@ -406,8 +406,8 @@ export function isProficient(owned, info) {
 
 const UNARMED = [['Advanced Martial Arts', '3d4', '18\u201320'], ['Improved Martial Arts', '2d4', '19\u201320'], ['Martial Arts', '1d4', '20']];
 // Adds a number to each half of "1d6/1d6" and folds it into "4d6+1"
-const addDamage = (text, n) => text.split('/').map((part) => {
-  const [, dice, plus] = part.match(/^\s*(\d+d\d+)\s*([+-]\s*\d+)?\s*$/) || [];
+export const addDamage = (text, n) => text.split('/').map((part) => {
+  const [, dice, plus] = part.replace(/\u2212/g, '-').match(/^\s*(\d+d\d+)\s*([+-]\s*\d+)?\s*$/) || [];
   if (!dice) return part;
   const sum = n + Number((plus || '0').replace(/\s/g, ''));
   return dice + (sum ? signed(sum) : '');
@@ -450,6 +450,8 @@ function weaponLine(c, out, row) {
     const mine = SIZES[c.size] ?? 0;
     const two = kind === 'melee' && row.size in SIZES && SIZES[row.size] < mine;
     const add = two && str > 0 ? Math.floor(str * 1.5) : str;
+    // The off hand adds only half of a bonus, but all of a penalty.
+    res.offDamage = addDamage(text, str > 0 ? Math.floor(str / 2) : str);
     text = addDamage(text, add);
     dmg.push(`${signed(add)} Strength${two ? ', two hands' : ''}`);
   }
