@@ -1,0 +1,578 @@
+import * as R from './rules.js';
+import { connect, Conflict } from './store.js';
+
+const $ = (s) => document.querySelector(s);
+const bar = $('#bar');
+const main = $('#main');
+const dialog = $('#dialog');
+
+let session = null; // {trial, signIn, signOut}
+let store = null;
+let user = null;
+let sheet = null; // {id, version, savedAt, archived, data, savedJson, viewing}
+let calc = null;
+let painters = []; // functions that refresh calculated numbers
+
+// ---------- small helpers ----------
+
+// Builds an element. Text always goes in as text, never as HTML.
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k in el && k !== 'list') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
+  return el;
+}
+
+const when = (ms) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+let toastTimer;
+function toast(text) {
+  const t = $('#toast');
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 4000);
+}
+
+function explain(err) {
+  console.error(err);
+  if (err?.code === 'permission-denied') return 'This Google account is not allowed to open these sheets.';
+  if (['unavailable', 'failed-precondition'].includes(err?.code) || !navigator.onLine) return 'Could not reach the server. Your changes are kept in this browser; try again when you are online.';
+  return err?.message || 'Something went wrong.';
+}
+
+// Shows a dialog and resolves with the value of the button pressed (null if dismissed).
+function ask(title, body, buttons) {
+  return new Promise((resolve) => {
+    let answer = null;
+    dialog.replaceChildren(
+      h('h2', {}, title), ...[body].flat(),
+      h('div', { class: 'actions' }, buttons.map(([label, value, cls]) =>
+        h('button', { type: 'button', class: cls || '', onclick: () => { answer = value; dialog.close(); } }, label))),
+    );
+    dialog.onclose = () => resolve(answer);
+    dialog.showModal();
+  });
+}
+
+// ---------- unsaved work, kept in this browser until it is saved ----------
+
+const draftKey = () => `sheet-draft:${user?.uid || 'trial'}:${sheet.id}`;
+const isDirty = () => !!sheet && !sheet.viewing && JSON.stringify(sheet.data) !== sheet.savedJson;
+function keepDraft() {
+  if (!sheet || sheet.viewing) return;
+  if (isDirty()) localStorage.setItem(draftKey(), JSON.stringify({ base: sheet.version, data: sheet.data }));
+  else localStorage.removeItem(draftKey());
+}
+window.addEventListener('beforeunload', (e) => { if (isDirty()) e.preventDefault(); });
+
+// ---------- top bar ----------
+
+function drawBar() {
+  const dirty = isDirty();
+  const parts = [h('button', { class: 'brand', type: 'button', onclick: goHome }, 'D20 Character Record')];
+  if (sheet) {
+    const status = sheet.viewing
+      ? `Viewing version ${sheet.version}`
+      : dirty ? (sheet.version ? `Unsaved changes since version ${sheet.version}` : 'Not saved yet')
+        : `Version ${sheet.version}, saved ${when(sheet.savedAt)}`;
+    parts.push(h('span', { id: 'status', class: dirty ? 'dirty' : '' }, status));
+    if (sheet.viewing) {
+      parts.push(
+        h('button', { type: 'button', onclick: restore }, 'Restore this version'),
+        h('button', { type: 'button', class: 'primary', onclick: () => openSheet(sheet.id) }, 'Back to current'),
+      );
+    } else {
+      parts.push(
+        h('button', { type: 'button', onclick: showHistory, disabled: !sheet.version }, 'History'),
+        h('button', { type: 'button', onclick: download }, 'Download'),
+        h('button', { type: 'button', onclick: () => print() }, 'Print'),
+        h('button', { type: 'button', class: 'primary', id: 'save', disabled: !dirty, onclick: () => save() }, 'Save'),
+      );
+    }
+  }
+  if (user) parts.push(h('button', { type: 'button', class: 'quiet', onclick: leave }, 'Sign out'));
+  bar.replaceChildren(...parts);
+}
+
+async function okToLeave() {
+  if (!isDirty()) return true;
+  const a = await ask('You have unsaved changes', h('p', {}, 'They stay in this browser as a draft, but other devices will not see them until you save.'),
+    [['Leave for now', 'leave'], ['Save and leave', 'save', 'primary']]);
+  if (a === 'save') return save();
+  return a === 'leave';
+}
+async function goHome() { if (store && await okToLeave()) showList(); }
+async function leave() { if (await okToLeave()) { sheet = null; await session.signOut(); } }
+
+// ---------- sign-in and character list ----------
+
+function showSignIn() {
+  sheet = null; store = null; user = null;
+  drawBar();
+  const msg = h('p', { class: 'error', role: 'alert' });
+  main.replaceChildren(h('section', { class: 'signin' },
+    h('h1', {}, 'Your character sheets'),
+    h('p', {}, 'Sign in with your Google account to open them.'),
+    h('button', {
+      type: 'button', class: 'primary',
+      onclick: async () => {
+        msg.textContent = '';
+        try { await session.signIn(); } catch (e) {
+          if (e.code === 'auth/popup-blocked') msg.textContent = 'Your browser blocked the Google window. Allow pop-ups for this page and try again.';
+          else if (!['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(e.code)) msg.textContent = explain(e);
+        }
+      },
+    }, 'Sign in with Google'), msg));
+}
+
+let showArchived = false;
+async function showList() {
+  sheet = null;
+  drawBar();
+  main.replaceChildren(h('p', { class: 'center' }, 'Loading…'));
+  let all;
+  try { all = await store.list(); } catch (e) {
+    main.replaceChildren(h('p', { class: 'center error', role: 'alert' }, explain(e)));
+    return;
+  }
+  const shown = all.filter((s) => showArchived || !s.archived);
+  const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: () => upload(file.files[0]) });
+  main.replaceChildren(h('section', { class: 'list' },
+    session.trial && h('p', { class: 'notice' }, 'Trial mode: sheets are saved in this browser only. Sign-in is not connected yet.'),
+    h('h1', {}, 'Your characters'),
+    shown.length ? h('ul', {}, shown.map((s) => h('li', {},
+      h('button', { type: 'button', class: 'card', onclick: () => openSheet(s.id) },
+        h('strong', {}, s.name || 'Unnamed character'),
+        h('span', {}, `${s.archived ? 'Archived. ' : ''}Version ${s.version}, saved ${when(s.savedAt)}`)),
+      h('button', { type: 'button', class: 'quiet', onclick: () => setArchived(s.id, !s.archived) }, s.archived ? 'Unarchive' : 'Archive'))))
+      : h('p', {}, 'No characters yet. Create one, or load a downloaded sheet.'),
+    h('div', { class: 'actions' },
+      h('button', { type: 'button', class: 'primary', onclick: createNew }, 'New character'),
+      h('button', { type: 'button', onclick: () => file.click() }, 'Load from file'), file,
+      all.some((s) => s.archived) && h('button', { type: 'button', class: 'quiet', onclick: () => { showArchived = !showArchived; showList(); } }, showArchived ? 'Hide archived' : 'Show archived')),
+  ));
+}
+
+function begin(rec) {
+  sheet = { ...rec, savedJson: rec.version ? JSON.stringify(rec.data) : '' };
+  drawSheet();
+  drawBar();
+  scrollTo(0, 0);
+}
+const createNew = () => begin({ id: crypto.randomUUID(), version: 0, data: R.newCharacter() });
+
+async function upload(f) {
+  if (!f) return;
+  try {
+    begin({ id: crypto.randomUUID(), version: 0, data: R.normalize(JSON.parse(await f.text())) });
+    toast('Loaded as a new character. Save to keep it.');
+  } catch (e) { toast(e instanceof SyntaxError ? 'This file is not a character sheet.' : explain(e)); }
+}
+
+async function setArchived(id, archived) {
+  try {
+    const cur = await store.load(id);
+    await store.save({ id, baseVersion: cur.version, data: cur.data, note: archived ? 'Archived' : 'Unarchived', archived });
+    showList();
+  } catch (e) { toast(explain(e)); }
+}
+
+async function openSheet(id) {
+  try {
+    const rec = await store.load(id);
+    begin({ ...rec, data: R.normalize(rec.data) });
+  } catch (e) { toast(explain(e)); return; }
+  let draft = null;
+  try { draft = JSON.parse(localStorage.getItem(draftKey())); } catch { /* unreadable draft: ignore it */ }
+  if (!draft || JSON.stringify(draft.data) === sheet.savedJson) return;
+  const stale = draft.base !== sheet.version;
+  const a = await ask('Unsaved changes found', h('p', {}, stale
+    ? `This browser has changes based on version ${draft.base}, but version ${sheet.version} has been saved since. The saved version is the safer choice.`
+    : 'This browser has changes you made earlier and did not save.'),
+  stale ? [['Use my changes', 'draft'], ['Discard them', 'drop', 'primary']] : [['Discard them', 'drop'], ['Use my changes', 'draft', 'primary']]);
+  if (a === 'draft') { sheet.data = R.normalize(draft.data); drawSheet(); drawBar(); }
+  if (a === 'drop') { localStorage.removeItem(draftKey()); }
+}
+
+// ---------- saving, history, restore ----------
+
+let saving = false;
+async function save(note) {
+  if (saving) return false;
+  if (!sheet.data.name.trim()) {
+    toast('Give the character a name first.');
+    $('[data-path="name"]').focus();
+    return false;
+  }
+  if (note === undefined) {
+    const input = h('input', { maxLength: 200, placeholder: 'e.g. Levelled to 5' });
+    const a = await ask(`Save as version ${sheet.version + 1}`, h('label', {}, 'What changed? (optional)', input), [['Cancel', null], ['Save', 'ok', 'primary']]);
+    if (!a) return false;
+    note = input.value.trim();
+  }
+  saving = true;
+  const target = sheet;
+  const data = clone(target.data);
+  try {
+    const rec = await store.save({ id: target.id, baseVersion: target.version, data, note, archived: false });
+    Object.assign(target, { version: rec.version, savedAt: rec.savedAt, archived: false, savedJson: JSON.stringify(data) });
+    if (sheet === target) { keepDraft(); drawBar(); }
+    toast(`Saved as version ${rec.version}.`);
+    return true;
+  } catch (e) {
+    keepDraft();
+    if (!(e instanceof Conflict)) { toast(explain(e)); return false; }
+    saving = false;
+    return resolveConflict(e.latest, note);
+  } finally { saving = false; }
+}
+
+async function resolveConflict(latest, note) {
+  const a = await ask('A newer version exists', h('p', {}, `Version ${latest} was saved from another device or tab. You were editing version ${sheet.version}. Nothing has been overwritten.`),
+    [['Download my changes', 'file'], [`Save mine as version ${latest + 1}`, 'mine'], [`Open version ${latest}`, 'theirs', 'primary']]);
+  if (a === 'file') { download(); return false; }
+  if (a === 'mine') { sheet.version = latest; return save(note || 'Saved over a newer version'); }
+  if (a === 'theirs') { localStorage.removeItem(draftKey()); await openSheet(sheet.id); }
+  return false;
+}
+
+async function showHistory() {
+  if (!(await okToLeave())) return;
+  let list;
+  try { list = await store.history(sheet.id); } catch (e) { toast(explain(e)); return; }
+  let picked = null;
+  await ask('Saved versions', h('ol', { class: 'history' }, list.map((v) => h('li', {},
+    h('button', { type: 'button', class: 'card', onclick: () => { picked = v.version; dialog.close(); } },
+      h('strong', {}, `Version ${v.version}${v.version === sheet.version ? ' (current)' : ''}`),
+      h('span', {}, `${when(v.savedAt)}${v.note ? `. ${v.note}` : ''}`))))), [['Close', null, 'primary']]);
+  if (!picked || picked === sheet.version) return;
+  try {
+    const v = await store.version(sheet.id, picked);
+    begin({ id: sheet.id, version: v.version, savedAt: v.savedAt, viewing: true, data: R.normalize(v.data) });
+  } catch (e) { toast(explain(e)); }
+}
+
+async function restore() {
+  const old = sheet;
+  const a = await ask(`Restore version ${old.version}?`, h('p', {}, 'It is saved as a new version. Everything in between stays in the history.'), [['Cancel', null], ['Restore', 'ok', 'primary']]);
+  if (!a) return;
+  try {
+    const cur = await store.load(old.id);
+    const rec = await store.save({ id: old.id, baseVersion: cur.version, data: old.data, note: `Restored version ${old.version}`, archived: false });
+    begin(rec);
+    toast(`Version ${old.version} restored as version ${rec.version}.`);
+  } catch (e) { toast(explain(e)); }
+}
+
+function download() {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(sheet.data, null, 2)], { type: 'application/json' }));
+  const name = (sheet.data.name || 'character').replace(/[^\p{L}\p{N}]+/gu, '-');
+  h('a', { href: url, download: `${name}-v${sheet.version}${isDirty() ? '-unsaved' : ''}.json` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ---------- the sheet ----------
+
+const at = (path) => path.split('.').reduce((o, k) => o[k], sheet.data);
+function put(path, value) {
+  const keys = path.split('.');
+  const last = keys.pop();
+  keys.reduce((o, k) => o[k], sheet.data)[last] = value;
+}
+
+function changed() {
+  calc = R.calculate(sheet.data);
+  for (const p of painters) p();
+  keepDraft();
+  drawBar();
+}
+
+// An input tied to one value in the sheet.
+function field(path, opts = {}) {
+  const { type = 'text', options, label, redraw, ...rest } = opts;
+  const v = at(path);
+  const common = { 'data-path': path, 'aria-label': label, ...rest };
+  const set = (value) => { put(path, value); if (redraw) drawSheet(); changed(); };
+  if (options) {
+    const all = options.map((o) => (Array.isArray(o) ? o : [o, o]));
+    return h('select', { ...common, onchange: (e) => set(e.target.value) },
+      all.map(([value, text]) => h('option', { value, selected: value === v }, text)));
+  }
+  if (type === 'area') return h('textarea', { ...common, value: v, oninput: (e) => set(e.target.value) });
+  if (type === 'check') return h('input', { ...common, type: 'checkbox', checked: v, onchange: (e) => set(e.target.checked) });
+  if (type === 'number') return h('input', { ...common, type: 'number', inputMode: 'decimal', step: 'any', value: v, oninput: (e) => set(e.target.value === '' ? '' : Number(e.target.value)) });
+  return h('input', { ...common, type: 'text', value: v, oninput: (e) => set(e.target.value) });
+}
+const number = (path, label, rest = {}) => field(path, { type: 'number', label, ...rest });
+const labelled = (text, control, cls = '') => h('label', { class: `f ${cls}` }, h('span', {}, text), control);
+
+// A calculated number that repaints itself.
+function out(fn, cls = '', label) {
+  const el = h('output', { class: cls, 'aria-label': label });
+  const paint = () => { el.textContent = fn(calc); };
+  painters.push(paint);
+  paint();
+  return el;
+}
+function live(el, fn) { const p = () => fn(el, calc); painters.push(p); p(); return el; }
+
+const panel = (title, cls, ...kids) => h('section', { class: `panel ${cls}` }, h('h2', {}, title), ...kids);
+const th = (...names) => h('thead', {}, h('tr', {}, names.map((n) => h('th', { scope: 'col' }, n))));
+const sum = (total, ...parts) => h('div', { class: 'sum' }, total, h('span', { class: 'eq' }, '='), ...parts);
+const part = (label, el) => h('span', { class: 'part' }, el, h('small', {}, label));
+
+function removeButton(path, i, what) {
+  return h('button', {
+    type: 'button', class: 'x', title: `Remove ${what}`, 'aria-label': `Remove ${what}`,
+    onclick: () => { at(path).splice(i, 1); drawSheet(); changed(); },
+  }, '×');
+}
+function addButton(path, make, text) {
+  return h('button', { type: 'button', class: 'add', onclick: () => {
+    at(path).push(make());
+    drawSheet(); changed();
+    main.querySelectorAll(`[data-path^="${path}.${at(path).length - 1}."]`)[0]?.focus();
+  } }, text);
+}
+
+function stepper(path, label) {
+  const input = number(path, label);
+  const step = (d) => { input.value = R.num(input.value) + d; input.dispatchEvent(new Event('input')); };
+  return h('span', { class: 'stepper' },
+    h('button', { type: 'button', 'aria-label': `${label} minus 1`, onclick: () => step(-1) }, '−'), input,
+    h('button', { type: 'button', 'aria-label': `${label} plus 1`, onclick: () => step(1) }, '+'));
+}
+
+function identity() {
+  const text = (p, l, cls) => labelled(l, field(p), cls);
+  return panel('Character', 'identity',
+    h('div', { class: 'grid' },
+      text('name', 'Character name', 'wide'), text('player', 'Player'), text('campaign', 'Campaign'),
+      h('label', { class: 'f' }, h('span', {}, 'Species'), field('species', { list: 'species' }),
+        live(h('small', {}), (el) => {
+          const s = R.SPECIES[sheet.data.species];
+          el.textContent = !s ? '' : s === 'none' ? 'No ability adjustments' : `${s} (include in scores)`;
+        })),
+      labelled('Size', field('size', { options: Object.keys(R.SIZES) })),
+      ...['age', 'gender', 'height', 'weight', 'eyes', 'hair', 'skin'].map((k) => text(k, k[0].toUpperCase() + k.slice(1)))),
+    h('datalist', { id: 'species' }, Object.keys(R.SPECIES).map((s) => h('option', { value: s }))));
+}
+
+function classes() {
+  const rows = sheet.data.classes.map((c, i) => {
+    const p = `classes.${i}`;
+    const pick = h('select', {
+      'aria-label': 'Class', 'data-path': `${p}.name`,
+      onchange: (e) => {
+        const custom = e.target.value === '*';
+        sheet.data.classes[i] = custom
+          ? { name: '', level: c.level, custom: true, prestige: true, force: false, bab: 0, fort: 0, ref: 0, will: 0, def: 0, rep: 0 }
+          : { name: e.target.value, level: c.level };
+        drawSheet(); changed();
+      },
+    }, Object.keys(R.CLASSES).map((n) => h('option', { value: n, selected: !c.custom && n === c.name }, n)),
+    h('option', { value: '*', selected: !!c.custom }, 'Prestige or custom'));
+    const cells = c.custom
+      ? ['bab', 'fort', 'ref', 'will', 'def', 'rep'].map((k) => h('td', {}, number(`${p}.${k}`, k)))
+      : ['bab', 'fort', 'ref', 'will', 'def', 'rep'].map((k) => h('td', {}, out(() => R.signed(R.classRow(sheet.data.classes[i])[k]))));
+    return h('tr', {},
+      h('td', { class: 'name' }, pick, c.custom && h('div', { class: 'custom' },
+        field(`${p}.name`, { label: 'Class name', placeholder: 'Class name' }),
+        h('label', {}, field(`${p}.prestige`, { type: 'check' }), ' Prestige'),
+        h('label', {}, field(`${p}.force`, { type: 'check' }), ' Force-user'))),
+      h('td', {}, number(`${p}.level`, 'Class level', { min: 0, max: 20 })), ...cells,
+      h('td', {}, removeButton('classes', i, 'class')));
+  });
+  return panel('Class and level', 'classes',
+    h('div', { class: 'scroll' }, h('table', {}, th('Class', 'Level', 'Attack', 'Fort', 'Ref', 'Will', 'Defense', 'Rep.', ''), h('tbody', {}, rows))),
+    addButton('classes', () => ({ name: Object.keys(R.CLASSES).find((n) => !sheet.data.classes.some((c) => c.name === n)) || 'Fringer', level: 1 }), 'Add class'),
+    h('div', { class: 'grid' },
+      labelled('Character level', out((c) => c.level, 'big')),
+      labelled('Experience points', number('xp')),
+      labelled('Next level at', out((c) => (c.nextXp ? c.nextXp.toLocaleString() : 'Top level'))),
+      labelled('Force points', stepper('forcePoints', 'Force points')),
+      labelled('Dark side points', stepper('darkSidePoints', 'Dark side points')),
+      h('label', { class: 'f' }, h('span', {}, 'Reputation'), out((c) => R.signed(c.rep), 'big'), h('small', {}, 'Misc.'), number('reputationMisc'))),
+    live(h('div', { class: 'notes', role: 'status' }), (el, c) => {
+      const text = c.notes.join('\n');
+      if (el.dataset.text !== text) { el.dataset.text = text; el.replaceChildren(...c.notes.map((n) => h('p', {}, n))); }
+    }));
+}
+
+function abilities() {
+  return panel('Abilities', 'abilities', h('table', {}, th('Ability', 'Score', 'Mod.', 'Temp.', 'Temp. mod.'),
+    h('tbody', {}, R.ABILITIES.map(([k, name]) => h('tr', {},
+      h('th', { scope: 'row' }, h('b', {}, k.toUpperCase()), h('span', { class: 'full' }, ` ${name}`)),
+      h('td', {}, number(`abilities.${k}.score`, `${name} score`)),
+      h('td', {}, out((c) => R.signed(c.ability[k].baseMod), 'big', `${name} modifier`)),
+      h('td', {}, number(`abilities.${k}.temp`, `${name} temporary score`)),
+      h('td', {}, out((c) => (c.ability[k].tempMod === null ? '' : R.signed(c.ability[k].tempMod)))))))));
+}
+
+function health() {
+  return panel('Vitality and wounds', 'health', h('div', { class: 'grid' },
+    labelled('Vitality now', stepper('vitality.current', 'Vitality now')),
+    labelled('Vitality total', number('vitality.max')),
+    labelled('Wounds now', stepper('wounds.current', 'Wounds now')),
+    h('label', { class: 'f' }, h('span', {}, 'Wounds total'), out((c) => c.wounds, 'big'), h('small', {}, 'Constitution + misc.'), number('wounds.misc')),
+    labelled('Vitality die', out(() => sheet.data.classes.map((c) => R.CLASSES[c.custom ? '' : c.name]?.die).filter(Boolean).join(', ') || 'See class'))));
+}
+
+function combat() {
+  const o = (fn) => out((c) => R.signed(fn(c)));
+  const row = (label, ...cells) => h('div', { class: 'line' }, h('b', {}, label), sum(...cells));
+  return panel('Combat', 'combat',
+    row('Defense', out((c) => c.defense, 'big', 'Defense'), part('Base', h('output', {}, '10')), part('Class', o((c) => c.classDef)), part('Dex', o((c) => c.dexDef)), part('Size', o((c) => c.size)), part('Misc.', number('defenseMisc', 'Defense misc.'))),
+    row('Initiative', out((c) => R.signed(c.initiative), 'big', 'Initiative'), part('Dex', o((c) => c.ability.dex.mod)), part('Misc.', number('initiativeMisc', 'Initiative misc.'))),
+    ...[['fort', 'Fortitude', 'Con'], ['ref', 'Reflex', 'Dex'], ['will', 'Will', 'Wis']].map(([k, n, a]) =>
+      row(n, out((c) => R.signed(c.saves[k].total), 'big', `${n} save`), part('Base', o((c) => c.saves[k].base)), part(a, o((c) => c.saves[k].ability)), part('Misc.', number(`saves.${k}`, `${n} misc.`)))),
+    ...[['melee', 'Melee', 'Str'], ['ranged', 'Ranged', 'Dex']].map(([k, n, a]) =>
+      row(n, out((c) => c.attack[k].text, 'big', `${n} attack`), part('Base', o((c) => c.bab)), part(a, o((c) => c.attack[k].ability)), part('Size', o((c) => c.size)), part('Misc.', number(`attack.${k}`, `${n} misc.`)))),
+    h('div', { class: 'grid' },
+      labelled('Speed (m)', number('speed')),
+      labelled('Base attack', out((c) => c.babText)),
+      labelled('Check penalty', out((c) => c.checkPenalty || 'None')),
+      labelled('Max. Dex bonus', out((c) => (c.maxDex === Infinity ? 'No limit' : R.signed(c.maxDex))))));
+}
+
+function equipment() {
+  const box = (path, i, what, fields) => h('div', { class: 'item' }, removeButton(path, i, what),
+    fields.map(([k, label, type]) => labelled(label, field(`${path}.${i}.${k}`, { type }), k === 'name' || k === 'special' ? 'wide' : '')));
+  const weapon = [['name', 'Weapon'], ['attack', 'Attack bonus'], ['damage', 'Damage'], ['critical', 'Critical'], ['range', 'Range'], ['type', 'Type'], ['size', 'Size'], ['weight', 'Weight (kg)', 'number'], ['special', 'Special properties']];
+  const armor = [['name', 'Armor'], ['type', 'Type'], ['maxDex', 'Max. Dex', 'number'], ['dr', 'Damage reduction'], ['penalty', 'Check penalty', 'number'], ['speed', 'Speed'], ['weight', 'Weight (kg)', 'number'], ['special', 'Special properties'], ['worn', 'Worn', 'check'], ['proficient', 'Proficient', 'check']];
+  const blank = (f, more = {}) => () => ({ ...Object.fromEntries(f.map(([k]) => [k, ''])), ...more });
+  return panel('Weapons and armor', 'equipment',
+    ...sheet.data.weapons.map((_, i) => box('weapons', i, 'weapon', weapon)),
+    ...sheet.data.armor.map((_, i) => box('armor', i, 'armor', armor)),
+    addButton('weapons', blank(weapon), 'Add weapon'),
+    addButton('armor', blank(armor, { worn: true, proficient: true }), 'Add armor'));
+}
+
+function skillTable(path, title, force) {
+  const list = sheet.data[path];
+  const info = force ? R.getForceSkill : R.getSkill;
+  const result = (c, i) => (force ? c.forceSkills : c.skills)[i];
+  const rows = list.map((s, i) => {
+    const known = info(s.name);
+    const ability = known ? known.ability : s.ability;
+    const extra = known && !force && list.filter((o) => o.name === s.name).length > 1;
+    const p = `${path}.${i}`;
+    const tr = h('tr', {},
+      h('th', { scope: 'row' },
+        known ? h('span', {}, s.name, known.dark && h('abbr', { title: 'Using this skill earns a dark side point' }, ' ◆')) : field(`${p}.name`, { label: 'Skill name', placeholder: 'Skill name' }),
+        (known?.spec || extra) && field(`${p}.spec`, { label: `${s.name} specialty`, placeholder: 'Specialty' }),
+        force && known && h('small', {}, ` ${known.feat}`)),
+      h('td', {}, known ? (ability ? ability.toUpperCase() : 'None') : field(`${p}.ability`, { label: 'Key ability', options: R.ABILITIES.map(([k]) => [k, k.toUpperCase()]) })),
+      h('td', {}, field(`${p}.cls`, { label: `${s.name} class skill`, options: force ? [['', 'Class'], ['cross', 'Cross']] : [['', 'Auto'], ['class', 'Class'], ['cross', 'Cross']] })),
+      h('td', {}, number(`${p}.ranks`, `${s.name} ranks`, { min: 0, step: 0.5 })),
+      h('td', {}, out((c) => { const r = result(c, i); return ability || !known ? R.signed(r.mod + (r.penalty || 0)) : ''; })),
+      h('td', {}, (ability || !known) && number(`${p}.misc`, `${s.name} misc.`)),
+      h('td', {}, out((c) => { const r = result(c, i); return !r || r.total === null ? '' : r.usable ? R.signed(r.total) : '–'; }, 'big', `${s.name} total`)),
+      h('td', {}, (!known || (known.spec && list.filter((o) => o.name === s.name).length > 1)) && removeButton(path, i, 'skill')));
+    return live(tr, (el, c) => {
+      const r = result(c, i);
+      if (!r) return;
+      el.className = `${r.isClass ? 'cls' : ''} ${r.over ? 'over' : ''}`;
+      el.title = r.over ? `More than the maximum of ${r.max} ranks` : '';
+    });
+  });
+  const max = out((c) => { const m = force ? c.maxForceRanks : c.maxRanks; return `Maximum ranks: ${m.class} class, ${m.cross} cross-class`; });
+  const more = force ? [] : R.SKILLS.filter((s) => s.spec).map((s) => s.name);
+  const pick = more.length && h('select', { 'aria-label': 'Add another skill', class: 'add', onchange: (e) => {
+    const name = e.target.value;
+    const row = { name: name === '*' ? '' : name, spec: '', ranks: 0, misc: 0, cls: '' };
+    if (name === '*') { row.ability = 'int'; list.push(row); } else list.splice(list.findLastIndex((s) => s.name === name) + 1 || list.length, 0, row);
+    drawSheet(); changed();
+  } }, h('option', { value: '' }, 'Add another…'), more.map((n) => h('option', { value: n }, n)), h('option', { value: '*' }, 'Custom skill'));
+  return panel(title, `skills ${path}`, h('p', { class: 'hint' }, max, '. Class skills are bold; – means it needs a rank first.'),
+    h('div', { class: 'scroll' }, h('table', {}, th('Skill', 'Key', 'Class', 'Ranks', 'Mod.', 'Misc.', 'Total', ''), h('tbody', {}, rows))),
+    pick || addButton(path, () => ({ name: '', ability: 'int', spec: '', ranks: 0, misc: 0, cls: '' }), 'Add Force skill'));
+}
+
+function feats(path, title, names) {
+  return panel(title, 'feats',
+    h('datalist', { id: `list-${path}` }, names.map((n) => h('option', { value: n }))),
+    sheet.data[path].map((_, i) => h('div', { class: 'row' },
+      field(`${path}.${i}.name`, { label: 'Feat', placeholder: 'Feat', list: `list-${path}` }),
+      field(`${path}.${i}.detail`, { label: 'Detail', placeholder: 'Detail, e.g. blaster pistols' }), removeButton(path, i, 'feat'))),
+    addButton(path, () => ({ name: '', detail: '' }), 'Add feat'));
+}
+
+function gear() {
+  return panel('Gear', 'gear',
+    sheet.data.gear.map((_, i) => h('div', { class: 'row' },
+      field(`gear.${i}.name`, { label: 'Item', placeholder: 'Item' }),
+      number(`gear.${i}.qty`, 'Quantity', { placeholder: 'Qty', class: 'short' }),
+      number(`gear.${i}.weight`, 'Weight each in kg', { placeholder: 'kg each', class: 'short' }), removeButton('gear', i, 'item'))),
+    addButton('gear', () => ({ name: '', qty: 1, weight: '' }), 'Add item'),
+    h('div', { class: 'grid' },
+      labelled('Credits', number('credits')),
+      labelled('Total weight', out((c) => `${c.weight} kg`)),
+      labelled('Load', out((c) => c.load)),
+      labelled('Light / medium / heavy', out((c) => `${c.loads.join(' / ')} kg`))));
+}
+
+function languages() {
+  return panel('Languages', 'languages',
+    sheet.data.languages.map((_, i) => h('div', { class: 'row' },
+      field(`languages.${i}.name`, { label: 'Language', placeholder: 'Language' }),
+      h('label', {}, field(`languages.${i}.literate`, { type: 'check' }), ' Reads and writes'), removeButton('languages', i, 'language'))),
+    addButton('languages', () => ({ name: '', literate: false }), 'Add language'));
+}
+
+function drawSheet() {
+  painters = [];
+  calc = R.calculate(sheet.data);
+  const y = scrollY;
+  const usesForce = calc.forceLevel > 0 || sheet.data.forceFeats.length || sheet.data.feats.some((f) => f.name === 'Force-Sensitive')
+    || sheet.data.forceSkills.some((s) => R.num(s.ranks) || R.num(s.misc));
+  const force = h('details', { class: 'force', open: usesForce }, h('summary', {}, 'Force skills and feats'),
+    h('div', { class: 'columns' }, skillTable('forceSkills', 'Force skills', true), feats('forceFeats', 'Force feats', R.FORCE_FEATS)));
+  const form = h('fieldset', { class: 'sheet', disabled: !!sheet.viewing },
+    identity(),
+    h('div', { class: 'columns' },
+      h('div', { class: 'col' }, classes(), abilities(), health(), combat(), equipment()),
+      h('div', { class: 'col' }, skillTable('skills', 'Skills', false))),
+    force,
+    h('div', { class: 'columns' },
+      h('div', { class: 'col' }, feats('feats', 'Feats', R.FEATS), languages()),
+      h('div', { class: 'col' }, gear(),
+        panel('Class features and species traits', 'text', field('features', { type: 'area', label: 'Class features and species traits', rows: 6 })),
+        panel('Notes', 'text', field('notes', { type: 'area', label: 'Notes', rows: 8 })))));
+  main.replaceChildren(form);
+  scrollTo(0, y);
+}
+
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && sheet) {
+    e.preventDefault();
+    if (isDirty() && !dialog.open) save();
+  }
+});
+
+// ---------- start ----------
+
+try {
+  let ready;
+  const waiting = new Promise((r) => { ready = r; });
+  session = { trial: true };
+  const s = connect(async (who) => {
+    await waiting;
+    if (!who) { showSignIn(); return; }
+    if (user && who.user?.uid === user.uid) return;
+    ({ user, store } = who);
+    showList();
+  });
+  session = await s;
+  ready();
+} catch (e) {
+  main.replaceChildren(h('p', { class: 'center error', role: 'alert' }, explain(e)));
+}

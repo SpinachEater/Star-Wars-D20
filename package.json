@@ -1,0 +1,9 @@
+{
+  "name": "d20-character-record",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "npx --yes http-server -c-1 -p 8000 .",
+    "test": "node --test test/rules.test.js"
+  }
+}

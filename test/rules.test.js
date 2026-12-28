@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as R from '../js/rules.js';
+
+const hero = (over = {}) => ({ ...R.newCharacter('Test'), ...over });
+const withScores = (scores) => {
+  const c = R.newCharacter('Test');
+  for (const [k, v] of Object.entries(scores)) c.abilities[k].score = v;
+  return c;
+};
+const skill = (c, calc, name) => calc.skills[c.skills.findIndex((s) => s.name === name)];
+
+test('ability modifiers (table 1-1)', () => {
+  assert.deepEqual([1, 3, 5, 7, 9, 10, 11, 12, 18, 30].map(R.abilityMod), [-5, -4, -3, -2, -1, 0, 0, 1, 4, 10]);
+});
+
+test('class tables have 20 levels and match rows read off the book', () => {
+  const at = (name, level) => { const r = R.classRow({ name, level }); return [r.bab, r.fort, r.ref, r.will, r.def, r.rep]; };
+  for (const c of Object.values(R.CLASSES)) for (const k of ['bab', 'fort', 'ref', 'will', 'def', 'rep']) assert.equal(c[k].length, 20);
+  assert.deepEqual(at('Fringer', 4), [3, 4, 2, 1, 4, 0]);
+  assert.deepEqual(at('Fringer', 13), [9, 8, 6, 4, 8, 3]);
+  assert.deepEqual(at('Noble', 1), [0, 0, 1, 2, 2, 1]);
+  assert.deepEqual(at('Noble', 20), [15, 6, 9, 12, 10, 6]);
+  assert.deepEqual(at('Scoundrel', 11), [8, 3, 7, 3, 7, 3]);
+  assert.deepEqual(at('Scout', 9), [6, 4, 4, 4, 6, 2]);
+  assert.deepEqual(at('Soldier', 6), [6, 5, 2, 2, 5, 2]);
+  assert.deepEqual(at('Soldier', 18), [18, 11, 6, 6, 11, 5]);
+  assert.deepEqual(at('Tech Specialist', 13), [9, 5, 5, 6, 7, 3]);
+  assert.deepEqual(at('Force Adept', 5), [3, 3, 3, 4, 5, 1]);
+  assert.deepEqual(at('Jedi Consular', 8), [6, 6, 4, 6, 6, 3]);
+  assert.deepEqual(at('Jedi Guardian', 9), [9, 6, 6, 4, 7, 3]);
+  assert.deepEqual(at('Jedi Guardian', 20), [20, 12, 12, 9, 12, 5]);
+});
+
+test("the book's multiclass examples", () => {
+  const saves = R.calculate(hero({ classes: [{ name: 'Noble', level: 7 }, { name: 'Soldier', level: 4 }] })).saves;
+  assert.deepEqual([saves.ref.total, saves.fort.total, saves.will.total], [5, 6, 6]);
+  assert.equal(R.calculate(hero({ classes: [{ name: 'Noble', level: 6 }, { name: 'Soldier', level: 2 }] })).babText, '+6/+1');
+  assert.equal(R.calculate(hero({ classes: [{ name: 'Noble', level: 4 }, { name: 'Soldier', level: 1 }] })).classDef, 4);
+  assert.equal(R.calculate(hero({ classes: [{ name: 'Noble', level: 4 }, { name: 'Soldier', level: 1 }, { name: 'Scout', level: 1 }] })).classDef, 4);
+  assert.equal(R.calculate(hero({ classes: [{ name: 'Noble', level: 4 }, { name: 'Scout', level: 4 }] })).rep, 3);
+});
+
+test('a prestige class carries no multiclass Defense penalty', () => {
+  const c = hero({ classes: [{ name: 'Soldier', level: 5 }, { custom: true, prestige: true, name: 'Elite Trooper', level: 1, def: 1 }] });
+  assert.equal(R.calculate(c).classDef, 6);
+  c.classes[1].prestige = false;
+  assert.equal(R.calculate(c).classDef, 4);
+});
+
+test('attack sequences', () => {
+  assert.equal(R.attackSequence(12, 12), '+12/+7/+2');
+  assert.equal(R.attackSequence(20, 20), '+20/+15/+10/+5');
+  // A high ability score does not grant an extra attack.
+  assert.equal(R.attackSequence(7, 4), '+7');
+});
+
+test('experience and ranks (table 3-1)', () => {
+  assert.deepEqual([999, 1000, 9999, 10000, 190000, 999999].map(R.levelForXp), [1, 2, 4, 5, 20, 20]);
+  const out = R.calculate(hero({ classes: [{ name: 'Scout', level: 4 }] }));
+  assert.deepEqual(out.maxRanks, { class: 7, cross: 3.5 });
+});
+
+test('loads (table 6-10)', () => {
+  assert.deepEqual(R.loadLimits(10), [16.5, 33, 50]);
+  assert.deepEqual(R.loadLimits(10, 'Small'), [12.375, 24.75, 37.5]);
+  assert.deepEqual(R.loadLimits(30), [266, 532, 800]);
+});
+
+test('armor and load: the worse one applies, they do not stack', () => {
+  const c = withScores({ dex: 18, str: 10 });
+  c.armor = [{ name: 'Padded', worn: true, proficient: true, maxDex: 3, penalty: -4, weight: 13 }];
+  c.gear = [{ name: 'Pack', qty: 2, weight: 10 }];
+  const out = R.calculate(c);
+  assert.equal(out.weight, 33);
+  assert.equal(out.load, 'Medium');
+  assert.equal(out.dexDef, 3);
+  assert.equal(out.checkPenalty, -4);
+  assert.equal(skill(c, out, 'Hide').total, 0);
+  assert.equal(skill(c, out, 'Balance').total, 4);
+  assert.equal(out.attack.ranged.total, 4);
+  c.armor[0].proficient = false;
+  const bad = R.calculate(c);
+  assert.equal(skill(c, bad, 'Balance').total, 0);
+  assert.equal(skill(c, bad, 'Hide').total, 0);
+  assert.equal(bad.attack.ranged.total, 0);
+});
+
+test('class skills, half ranks and limits', () => {
+  const c = withScores({ int: 14 });
+  c.classes = [{ name: 'Scoundrel', level: 1 }];
+  const set = (n, ranks) => { c.skills.find((s) => s.name === n).ranks = ranks; };
+  set('Appraise', 4); set('Repair', 0); set('Diplomacy', 2.5);
+  const out = R.calculate(c);
+  assert.equal(skill(c, out, 'Appraise').total, 6);
+  assert.equal(skill(c, out, 'Appraise').isClass, true);
+  assert.equal(skill(c, out, 'Appraise').over, false);
+  assert.equal(skill(c, out, 'Repair').usable, false);
+  assert.equal(skill(c, out, 'Diplomacy').total, 2);
+  assert.equal(skill(c, out, 'Diplomacy').over, true);
+});
+
+test('Force skill ranks follow Force-user levels', () => {
+  const out = R.calculate(hero({ classes: [{ name: 'Fringer', level: 2 }, { name: 'Jedi Guardian', level: 1 }] }));
+  assert.deepEqual(out.maxForceRanks, { class: 4, cross: 2 });
+});
+
+test('temporary scores drive the totals', () => {
+  const c = withScores({ con: 12 });
+  c.abilities.con.temp = 16;
+  const out = R.calculate(c);
+  assert.equal(out.saves.fort.total, 5);
+  assert.equal(out.wounds, 16);
+});
+
+test('files: gaps are filled, junk is refused, nothing is lost', () => {
+  const c = R.newCharacter('Kept');
+  c.gear.push({ name: 'Rope', qty: 1, weight: 2 });
+  assert.deepEqual(R.normalize(JSON.parse(JSON.stringify(c))), c);
+  assert.equal(R.normalize({ name: 'Old', abilities: {} }).abilities.str.score, 10);
+  assert.throws(() => R.normalize([]));
+  assert.throws(() => R.normalize({ hello: 1 }));
+});

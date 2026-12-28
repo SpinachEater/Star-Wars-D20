@@ -1,0 +1,38 @@
+rules_version = '2';
+
+// Paste this into Firebase console > Firestore > Rules, after replacing OWNER_EMAIL with your
+// Google address. Make that change in the console only: this file is in a public repository.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/sheets/{sheetId} {
+      function isOwner() {
+        return request.auth != null
+          && request.auth.uid == uid
+          && request.auth.token.email == 'OWNER_EMAIL'
+          && request.auth.token.email_verified == true;
+      }
+      function versionPath(n) {
+        return /databases/$(database)/documents/users/$(uid)/sheets/$(sheetId)/versions/$(string(n));
+      }
+      // The current sheet and its history entry are always written together and match.
+      function recorded() {
+        return request.resource.data.savedAt == request.time
+          && getAfter(versionPath(request.resource.data.version)).data.data == request.resource.data.data
+          && getAfter(versionPath(request.resource.data.version)).data.savedAt == request.time;
+      }
+
+      allow read: if isOwner();
+      allow create: if isOwner() && request.resource.data.version == 1 && recorded();
+      allow update: if isOwner() && request.resource.data.version == resource.data.version + 1 && recorded();
+      // No delete: characters are archived instead.
+
+      match /versions/{n} {
+        allow read: if isOwner();
+        // Written once, together with the sheet. Never changed or removed.
+        allow create: if isOwner()
+          && n == string(request.resource.data.version)
+          && getAfter(/databases/$(database)/documents/users/$(uid)/sheets/$(sheetId)).data.version == request.resource.data.version;
+      }
+    }
+  }
+}
