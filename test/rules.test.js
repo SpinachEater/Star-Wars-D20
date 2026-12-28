@@ -771,10 +771,11 @@ test('abilities: every class has a list that fits its levels, feats and lightsab
     const all = CLASS_ABILITIES[name];
     assert.ok(all?.length, name);
     for (const [level, text] of all) assert.ok(level >= 1 && level <= def.bab.length && /^[A-Z]/.test(text), `${name}: ${text}`);
+    for (const [, text] of all) assert.ok(abilityNote(text), `${name}: no note for ${text}`);
     const levels = (list, kind) => list.filter(([, a]) => a === kind).map(([l]) => l);
     const due = CLASS_DUE[name] || PRESTIGE[name].due;
     // Some feats hide behind a name of their own, such as High Inquisitor or Sith secrets.
-    const feats = all.filter(([, a]) => a === 'Bonus feat' || /bonus.* feat/i.test(abilityNote(a) || '')).map(([l]) => l);
+    const feats = all.filter(([, a]) => a === 'Bonus feat' || (a !== 'Skill Emphasis' && /a bonus.* feat/i.test(abilityNote(a)))).map(([l]) => l);
     for (const l of levels(due, 'Bonus feat')) assert.ok(feats.includes(l), `${name} ${l}`);
     for (const l of levels(all, 'Bonus feat')) assert.ok(levels(due, 'Bonus feat').includes(l), `${name} ${l}`);
     if (!/Devotee/.test(name)) assert.deepEqual(levels(all, 'Skill Emphasis'), levels(due, 'Skill Emphasis'), name);
