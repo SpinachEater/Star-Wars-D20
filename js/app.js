@@ -794,22 +794,27 @@ function factions() {
 }
 
 function health() {
-  const total = (label, get, why) => h('label', { class: 'f' }, h('span', {}, 'Total'), withWhy(get, why, label));
-  return panel('Vitality and wounds', 'health', h('div', { class: 'vitals' },
-    h('div', { class: 'grid' },
+  // The total can be typed over. Only the character's own part is stored; bonuses and Constitution keep adding to it.
+  const total = (label, path, get, given, why) => {
+    const input = h('input', { type: 'number', inputMode: 'decimal', step: 'any', class: 'big', 'aria-label': label,
+      oninput: () => { if (input.value !== '') { put(path, Number(input.value) - given(calc)); changed(); } },
+      onblur: () => { input.value = get(calc); } });
+    return labelled('Total', live(input, (el, c) => { if (document.activeElement !== el) el.value = get(c); el.title = why(c) || ''; }));
+  };
+  return panel('Vitality and wounds', 'health',
+    h('div', { class: 'grid vitals' },
       labelled('Current vitality', stepper('vitality.current', 'Current vitality')),
-      total('Vitality total', (c) => c.vitality, (c) => c.bonus.vitality.why),
-      labelled('Dice and Con', number('vitality.max', 'Vitality from dice and Constitution')),
+      total('Vitality total', 'vitality.max', (c) => c.vitality, (c) => c.bonus.vitality.total - c.vitalityLoss, (c) => c.bonus.vitality.why),
       labelled('Vitality die', out(() => [...new Set(sheet.data.classes.map((c) => R.findClass(c)?.die).filter(Boolean))].join(', ') || 'See class')),
       labelled('Current wounds', stepper('wounds.current', 'Current wounds')),
-      total('Wounds total', (c) => c.wounds, (c) => c.bonus.wounds.why),
-      labelled('Misc.', number('wounds.misc', 'Wounds misc., added to Constitution')),
+      total('Wounds total', 'wounds.misc', (c) => c.wounds, (c) => c.wounds - R.num(sheet.data.wounds.misc), (c) => c.bonus.wounds.why),
       labelled('Fatigued', field('fatigued', { type: 'check' }))),
+    // Only says something when the character is hurt or tired.
     live(h('p', { id: 'condition', role: 'status' }), (el) => {
       const [name, text] = Health.condition(sheet.data);
-      el.replaceChildren(h('b', {}, name), text ? h('span', {}, text) : '');
-      el.className = name === 'Able to act' ? '' : 'bad';
-    })), damageBox());
+      el.hidden = name === 'Able to act';
+      el.replaceChildren(...(el.hidden ? [] : [h('b', {}, name), `. ${text}`]));
+    }), damageBox());
 }
 
 function combat() {
