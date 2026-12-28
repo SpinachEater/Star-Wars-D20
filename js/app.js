@@ -95,7 +95,10 @@ window.addEventListener('beforeunload', (e) => { if (isDirty()) e.preventDefault
 
 function drawBar() {
   const dirty = isDirty();
-  const parts = [h('button', { class: 'brand', type: 'button', onclick: goHome }, 'D20 Character Record')];
+  const who = user && (user.displayName || user.email);
+  const parts = [h('div', { class: 'title' },
+    h('button', { class: 'brand', type: 'button', onclick: goHome }, 'D20 Character Record'),
+    who && h('span', { id: 'who', title: user.email }, `Signed in as ${who}`))];
   if (sheet) {
     const status = sheet.viewing
       ? `Viewing version ${sheet.version}`

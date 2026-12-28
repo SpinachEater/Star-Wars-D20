@@ -24,6 +24,8 @@ textarea { resize: vertical; }
 #bar button { color: var(--ink); }
 #bar .brand { background: none; border: 0; color: #fff; font-weight: 700; padding-left: 0; }
 #bar .quiet { color: #fff; }
+#bar .title { min-width: 0; margin-right: .8rem; } #bar .title:not(:has(~ #status)) { margin-right: auto; } #bar .title:has(#who) .brand { min-height: 0; padding-block: 0; }
+#who { display: block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; color: #cfd8df; }
 #status { margin-right: auto; font-size: .9rem; color: #cfd8df; }
 #status.dirty { color: var(--gold); }
 
@@ -129,7 +131,7 @@ dialog::backdrop { background: rgb(22 33 43 / .6); }
   input, select, textarea { font-size: 16px; }
   #status { order: 9; width: 100%; }
   #bar { padding: .4rem .5rem; gap: .3rem; }
-  #bar .brand { width: 100%; text-align: left; min-height: 0; padding: 0; }
+  #bar .title { width: 100%; } #bar .title:not(:has(~ #status)) { width: auto; } #bar .brand { text-align: left; min-height: 0; padding: 0; }
   #bar button:not(.brand) { padding: .3rem .6rem; }
   .skills td:nth-child(8), .skills thead th:nth-child(8) { position: sticky; right: 0; background: var(--paper); box-shadow: -6px 0 6px -6px #0004; }
   .who { flex-direction: column; align-items: stretch; } .portrait { flex: none; } .portrait .blank { height: 70px; }
