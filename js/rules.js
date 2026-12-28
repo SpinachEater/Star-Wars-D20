@@ -516,8 +516,9 @@ export function calculate(c) {
   for (const [k] of ABILITIES) {
     const a = c.abilities[k];
     const base = num(a.score) + (adjust[k] || 0);
-    const score = filled(a.temp) ? num(a.temp) : base;
-    out.ability[k] = { base, adjust: adjust[k] || 0, score, mod: abilityMod(score), baseMod: abilityMod(base), tempMod: filled(a.temp) ? abilityMod(a.temp) : null };
+    const tired = c.fatigued && (k === 'str' || k === 'dex') ? -2 : 0;
+    const score = (filled(a.temp) ? num(a.temp) : base) + tired;
+    out.ability[k] = { base, adjust: adjust[k] || 0, tired, score, mod: abilityMod(score), baseMod: abilityMod(base), tempMod: filled(a.temp) || tired ? abilityMod(score) : null };
   }
   const mod = (k) => (k ? out.ability[k].mod : 0);
   const size = SIZES[c.size] ?? 0;
@@ -670,6 +671,7 @@ export function newCharacter(name = '') {
     wounds: { misc: 0, current: 10 },
     goal: '', // prestige class being aimed for
     skillPointsMisc: 0,
+    fatigued: false,
     defenseMisc: 0, initiativeMisc: 0, reputationMisc: 0, speed: 10,
     forcePoints: 0, darkSidePoints: 0,
     saves: { fort: 0, ref: 0, will: 0 },

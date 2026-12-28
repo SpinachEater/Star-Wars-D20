@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../js/rules.js';
 import * as L from '../js/levels.js';
+import * as H from '../js/health.js';
 import { SPECIES_TRAITS, FEAT_BONUSES, CLASS_FEATS, WEAPONS, ARMOR, WEAPON_GROUPS, PRESTIGE, FEAT_NEEDS } from '../js/data.js';
 
 const hero = (over = {}) => ({ ...R.newCharacter('Test'), ...over });
@@ -519,4 +520,47 @@ test('new character: planned scores and the reroll rule', () => {
   assert.equal(L.mayReroll([13, 13, 13, 13, 13, 13]), true);
   assert.equal(L.mayReroll([14, 8, 8, 8, 10, 10]), true);
   assert.equal(L.mayReroll([14, 12, 10, 10, 10, 10]), false);
+});
+
+// ---------- 11. damage and conditions ----------
+
+test('damage: vitality, then wounds behind armor, then a save', () => {
+  const c = hero({ vitality: { max: 10, current: 6 }, wounds: { misc: 0, current: 10 } });
+  c.armor = [{ name: 'Jumpsuit', dr: '3', worn: true }];
+  let r = H.takeDamage(c, 5);
+  assert.deepEqual([r.data.vitality.current, r.data.wounds.current, r.saveDC, r.data.fatigued], [1, 10, 0, false]);
+  r = H.takeDamage(c, 11);
+  assert.deepEqual([r.data.vitality.current, r.data.wounds.current, r.stopped, r.saveDC, r.data.fatigued], [0, 8, 3, 7, true]);
+  r = H.takeDamage(c, 8, { critical: true });
+  assert.deepEqual([r.data.vitality.current, r.data.wounds.current], [6, 5]);
+  r = H.takeDamage(c, 8, { critical: true, ignoreArmor: true });
+  assert.equal(r.data.wounds.current, 2);
+  assert.equal(c.wounds.current, 10, 'the original is untouched');
+});
+
+test('conditions follow the wounds', () => {
+  const at = (n, fatigued = false) => H.condition(hero({ wounds: { misc: 0, current: n }, fatigued }))[0];
+  assert.deepEqual([at(10), at(9, true), at(0, true), at(-1), at(-9), at(-10)], ['Able to act', 'Fatigued', 'Disabled', 'Dying', 'Dying', 'Dead']);
+});
+
+test('fatigue lowers Strength and Dexterity everywhere, temporary scores included', () => {
+  const c = withScores({ str: 14, dex: 16 });
+  c.fatigued = true;
+  let out = R.calculate(c);
+  assert.deepEqual([out.attack.melee.total, out.initiative, out.saves.ref.total, out.ability.str.baseMod], [1, 2, 3, 2]);
+  c.abilities.dex.temp = 20;
+  out = R.calculate(c);
+  assert.equal(out.initiative, 4);
+});
+
+test('rest heals up to the totals', () => {
+  const c = hero({ classes: [{ name: 'Scout', level: 3 }], vitality: { max: 20, current: 2 }, wounds: { misc: 0, current: 9 }, fatigued: true });
+  assert.equal(H.rest(c, 4).data.vitality.current, 14);
+  assert.equal(H.rest(c, 4).data.fatigued, true);
+  const day = H.rest(c, 24).data;
+  assert.deepEqual([day.vitality.current, day.wounds.current, day.fatigued], [20, 10, false]);
+  c.species = 'Wookiee';
+  assert.equal(H.rest(c, 2).data.vitality.current, 14);
+  c.wounds.current = -2;
+  assert.equal(H.rest(c, 48).data.wounds.current, -2);
 });

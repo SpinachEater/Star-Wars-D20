@@ -1,6 +1,7 @@
 import * as R from './rules.js';
 import { SPECIES_TRAITS, WEAPON_GROUPS, WEAPONS, ARMOR, PRESTIGE } from './data.js';
 import { makeGuides } from './guides.js';
+import * as Health from './health.js';
 import { connect, Conflict } from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -168,6 +169,7 @@ async function showList() {
 }
 
 function begin(rec) {
+  hit.said = '';
   sheet = { ...rec, savedJson: rec.version ? JSON.stringify(rec.data) : '' };
   drawSheet();
   drawBar();
@@ -493,7 +495,7 @@ function classes() {
 }
 
 function abilities() {
-  return panel('Abilities', 'abilities', h('table', {}, th('Ability', 'Score', 'Mod.', 'Temp.', 'Temp. mod.'),
+  return panel('Abilities', 'abilities', h('table', {}, th('Ability', 'Score', 'Mod.', 'Temp.', 'Mod. now'),
     h('tbody', {}, R.ABILITIES.map(([k, name]) => h('tr', {},
       h('th', { scope: 'row' }, h('b', {}, k.toUpperCase()), h('span', { class: 'full' }, ` ${name}`)),
       h('td', {}, number(`abilities.${k}.score`, `${name} score`), live(h('small', {}), (el, c) => { const a = c.ability[k]; el.textContent = a.adjust ? `${R.signed(a.adjust)} = ${a.base}` : ''; })),
@@ -502,13 +504,46 @@ function abilities() {
       h('td', {}, out((c) => (c.ability[k].tempMod === null ? '' : R.signed(c.ability[k].tempMod)))))))));
 }
 
+// Keeps what was typed while the sheet is redrawn; it is not part of the sheet.
+const hit = { amount: '', critical: false, saber: false, hours: 8, said: '' };
+function damageBox() {
+  const update = (data) => { sheet.data = data; drawSheet(); changed(); };
+  const box = (key, label) => h('label', { class: 'inline' }, h('input', { type: 'checkbox', checked: hit[key], onchange: (e) => { hit[key] = e.target.checked; } }), ` ${label}`);
+  return h('div', { class: 'damage' },
+    h('div', { class: 'row' },
+      h('input', { type: 'number', min: 0, 'aria-label': 'Damage taken', placeholder: 'Damage', value: hit.amount, oninput: (e) => { hit.amount = e.target.value; } }),
+      h('button', { type: 'button', onclick: () => {
+        if (!(R.num(hit.amount) > 0)) return;
+        const res = Health.takeDamage(sheet.data, hit.amount, { critical: hit.critical, ignoreArmor: hit.saber });
+        hit.said = [`Lost ${res.vitalityLost} vitality and ${res.woundsLost} wound points.`, res.stopped ? `Armor stopped ${res.stopped}.` : '',
+          res.saveDC ? `Fortitude save, DC ${res.saveDC}, or knocked out for 1d4 rounds.` : ''].join(' ').trim();
+        Object.assign(hit, { amount: '', critical: false, saber: false });
+        update(res.data);
+      } }, 'Take damage')),
+    box('critical', 'Critical hit (straight to wounds)'), box('saber', 'Lightsaber (ignores armor)'),
+    h('div', { class: 'row' },
+      h('input', { type: 'number', min: 0, 'aria-label': 'Hours of rest', value: hit.hours, oninput: (e) => { hit.hours = e.target.value; } }),
+      h('button', { type: 'button', onclick: () => {
+        const res = Health.rest(sheet.data, hit.hours);
+        hit.said = R.num(sheet.data.wounds.current) < 0 ? 'Below 0 wounds, rest is not enough: this needs Treat Injury or Heal Another.' : `Recovered ${res.vitality} vitality and ${res.wounds} wound points.`;
+        update(res.data);
+      } }, 'Rest for these hours')),
+    hit.said && h('p', { class: 'hint', id: 'said', role: 'status' }, hit.said));
+}
+
 function health() {
   return panel('Vitality and wounds', 'health', h('div', { class: 'grid' },
     labelled('Vitality now', stepper('vitality.current', 'Vitality now')),
     h('label', { class: 'f' }, h('span', {}, 'Vitality total'), withWhy((c) => c.vitality, (c) => c.bonus.vitality.why), h('small', {}, 'Dice and Constitution'), number('vitality.max', 'Vitality from dice and Constitution')),
     labelled('Wounds now', stepper('wounds.current', 'Wounds now')),
     h('label', { class: 'f' }, h('span', {}, 'Wounds total'), withWhy((c) => c.wounds, (c) => c.bonus.wounds.why), h('small', {}, 'Constitution + misc.'), number('wounds.misc')),
-    labelled('Vitality die', out(() => sheet.data.classes.map((c) => R.findClass(c)?.die).filter(Boolean).join(', ') || 'See class'))));
+    labelled('Vitality die', out(() => sheet.data.classes.map((c) => R.findClass(c)?.die).filter(Boolean).join(', ') || 'See class')),
+    labelled('Fatigued', field('fatigued', { type: 'check' }))),
+  live(h('p', { id: 'condition', role: 'status' }), (el) => {
+    const [name, text] = Health.condition(sheet.data);
+    el.replaceChildren(h('b', {}, name), text ? `. ${text}` : '');
+    el.className = name === 'Able to act' ? '' : 'bad';
+  }), damageBox());
 }
 
 function combat() {

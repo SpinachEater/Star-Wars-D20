@@ -184,7 +184,7 @@ export function makeGuides({ h, ask }) {
             choice.scores[k] = v;
             drawScores(); refresh();
           } }, values.map((v) => h('option', { value: String(v), selected: v === choice.scores[k] }, method === 'points' ? `${v} (${SCORE_COST[v]})` : String(v)))),
-        h('small', { 'data-final': k })))), method === 'roll' && h('button', { type: 'button', onclick: () => useMethod('roll') }, 'Roll again'));
+        h('small', { 'data-final': k })))), ...(method === 'roll' ? [h('button', { type: 'button', onclick: () => useMethod('roll') }, 'Roll again')] : []));
     }
     function refresh() {
       const c = base();
