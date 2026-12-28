@@ -1256,7 +1256,7 @@ function setFolded(id, folded) {
   box.querySelector('h2 > [role=button]').setAttribute('aria-expanded', String(!folded));
 }
 
-// Wraps a section so that its title folds it. The sections below the top container also get a handle to move them.
+// Wraps a section so that its title folds it. The sections below the top container can also be moved.
 function module(id, el, title) {
   const box = h('div', { class: 'module', 'data-module': id }, el);
   modules[id] = box;
@@ -1270,26 +1270,33 @@ function module(id, el, title) {
     box.classList.toggle('folded', !!layout.folded[id]);
   }
   if (SECTIONS.includes(id)) {
-    box.append(act('\u2807', () => moveMenu(id, title), {
-      class: 'grip', draggable: true, title: 'Drag to move, or press for choices', 'aria-label': `Move ${title}`,
-      ondragstart: (e) => {
+    // The whole title bar can be dragged. The dots do the same, and pressing them gives choices for touch and keyboard.
+    const grip = act('\u2807', () => moveMenu(id, title), { class: 'grip', title: 'Drag to move, or press for choices', 'aria-label': `Move ${title}` });
+    box.append(grip);
+    for (const handle of [grip, el.querySelector('.fold, summary')]) {
+      handle.draggable = true;
+      handle.addEventListener('dragstart', (e) => {
         dragging = id;
         e.dataTransfer.effectAllowed = 'move';
         e.dataTransfer.setData('text/plain', title);
-        e.dataTransfer.setDragImage(box, box.offsetWidth - 16, 16);
-        setTimeout(() => main.classList.add('dragging')); // changing the page during dragstart cancels the drag
-      },
-      ondragend: () => { dragging = null; main.classList.remove('dragging'); dropLine.remove(); },
-    }));
+        const at = box.getBoundingClientRect();
+        e.dataTransfer.setDragImage(box, e.clientX - at.left, e.clientY - at.top);
+        setTimeout(() => { main.classList.add('dragging'); box.classList.add('lifted'); }); // changing the page during dragstart cancels the drag
+      });
+      handle.addEventListener('dragend', () => { dragging = null; main.classList.remove('dragging'); box.classList.remove('lifted'); dropLine.remove(); });
+    }
   }
   return box;
 }
 
 const dropLine = h('div', { class: 'drop-line' });
-// Where a dragged section would land: the zone under the pointer and the section it goes in front of.
+// Where a dragged section would land: the zone nearest the pointer and the section it goes in front of.
 function dropSpot(e) {
-  const zone = e.target.closest?.('[data-zone]');
-  if (!zone) return null;
+  const away = (z) => {
+    const r = z.getBoundingClientRect();
+    return Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom));
+  };
+  const zone = [...main.querySelectorAll('[data-zone]')].reduce((a, b) => (away(b) < away(a) ? b : a));
   const before = [...zone.children].find((m) => {
     if (!m.dataset.module || m.dataset.module === dragging) return false;
     const r = m.getBoundingClientRect();
@@ -1297,21 +1304,24 @@ function dropSpot(e) {
   });
   return { zone, before };
 }
-main.addEventListener('dragover', (e) => {
+document.addEventListener('dragover', (e) => {
   if (!dragging) return;
-  const spot = dropSpot(e);
-  if (!spot) return;
   e.preventDefault();
+  // Near the top or bottom of the window, the page scrolls along.
+  const top = bar.offsetHeight + 70;
+  const bottom = innerHeight - 70;
+  if (e.clientY < top) scrollBy(0, (e.clientY - top) / 3);
+  else if (e.clientY > bottom) scrollBy(0, (e.clientY - bottom) / 3);
+  const spot = dropSpot(e);
   // The line lies over the gap instead of making room, so nothing slides away under the pointer.
   const last = [...spot.zone.children].filter((m) => m.dataset.module && m.offsetHeight).at(-1);
   dropLine.style.top = `${spot.before ? spot.before.offsetTop - 9 : last ? last.offsetTop + last.offsetHeight + 4 : 0}px`;
   if (dropLine.parentElement !== spot.zone) spot.zone.append(dropLine);
 });
-main.addEventListener('drop', (e) => {
+document.addEventListener('drop', (e) => {
   if (!dragging) return;
   e.preventDefault();
   const spot = dropSpot(e);
-  if (!spot) return;
   setLayout(place(layout, dragging, spot.zone.dataset.zone, spot.before?.dataset.module));
   arrange();
 });
@@ -1325,7 +1335,7 @@ function arrange() {
 async function moveMenu(id, title) {
   for (;;) {
     const other = across(layout, id);
-    const a = await ask(`Move ${title}`, h('p', {}, 'On a computer you can also drag the dots beside the title.'),
+    const a = await ask(`Move ${title}`, h('p', {}, 'On a computer you can also drag the section by its title bar.'),
       [['Up', 'up'], ['Down', 'down'], ...(other ? [['Other column', 'other']] : []), ['Done', null, 'primary']]);
     if (!a) return;
     setLayout(a === 'other' ? other : step(layout, id, a === 'up' ? -1 : 1));
@@ -1356,7 +1366,7 @@ function drawSheet() {
   const force = live(h('details', { class: 'force', open: usesForce, 'data-print': usesForce ? '' : null }, h('summary', {}, 'Force skills and feats'), tradition(), forcePower(),
     h('div', { class: 'columns' }, skillTable('forceSkills', 'Force skills', true), feats('forceFeats', 'Force feats', R.FORCE_FEATS))),
   (el) => { el.hidden = isDroid(sheet.data) && !usesForce; });
-  module('abilities', abilities()); module('health', health()); module('combat', combat());
+  module('droid', droid()); module('abilities', abilities()); module('health', health()); module('combat', combat());
   module('ailments', ailments()); module('equipment', equipment()); module('skills', skillTable('skills', 'Skills', false));
   module('force', force, 'Force skills and feats'); module('craft', craft());
   module('feats', feats('feats', 'Feats', R.FEATS)); module('factions', factions()); module('languages', languages());
@@ -1371,7 +1381,7 @@ function drawSheet() {
     h('fieldset', { class: 'sheet', disabled: !!sheet.viewing },
     planner(),
     top,
-    module('droid', droid()),
+    zone('over', 'across'),
     h('div', { class: 'columns' }, zone('left'), zone('right')),
     zone('across', 'across'),
     h('div', { class: 'columns' }, zone('left2'), zone('right2'))));

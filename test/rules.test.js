@@ -1245,7 +1245,8 @@ test('sections can be moved, and a stored layout always holds every section once
   assert.deepEqual(b.folded, { notes: true });
   assert.deepEqual(Lay.step(a, 'ailments', -1).zones.left.slice(1, 3), ['ailments', 'combat']);
   assert.deepEqual(Lay.step(a, 'combat', 1).zones.left.slice(1, 3), ['ailments', 'combat']);
-  assert.equal(Lay.step(a, 'health', -1), a);
+  assert.equal(Lay.step(a, 'droid', -1), a);
+  assert.deepEqual(Lay.step(a, 'health', -1).zones.over, ['droid', 'health']);
   assert.equal(Lay.step(a, 'notes', 1), a);
   assert.deepEqual(Lay.step(a, 'skills', 1).zones.across, ['skills', 'force', 'craft']);
   assert.deepEqual(Lay.across(a, 'combat').zones.right, ['combat', 'abilities', 'skills']);

@@ -13,7 +13,7 @@ It works out species traits, feat bonuses, weapon attacks, skill points, feat an
 prestige requirements, damage, dark side effects and speed. Sheets saved before those existed keep their
 totals until "Turn on automatic bonuses" is pressed.
 
-Sections of the sheet fold when their title is pressed and move by dragging the dots beside it. The
+Sections of the sheet fold when their title is pressed and move by dragging the title. The
 arrangement is kept in the browser, per person, and does not change the character.
 
 Each character can have a picture. The page shrinks it and keeps it inside the sheet, with every saved version.

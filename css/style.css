@@ -155,7 +155,10 @@ main:has(> #planner-button:not([hidden])) { padding-left: 44px; }
 .grip { position: absolute; top: .35rem; right: .3rem; width: 32px; height: 32px; display: grid; place-items: center; color: var(--muted); cursor: grab; border-radius: 5px; font-size: 1.1rem; user-select: none; }
 .grip:hover { background: var(--soft); color: var(--ink); }
 .layout-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .2rem .8rem; margin-top: .6rem; } .layout-links > * { cursor: pointer; color: var(--muted); font-size: .85rem; text-decoration: underline; }
-.across:empty { display: none; } .dragging .across:empty { display: grid; }
+.across:not(:has(> .module > :is(.panel, .force):not([hidden]))) { display: none; } .dragging .across { display: grid !important; }
+/* above the columns, an empty zone takes no room, so nothing moves when a drag starts */
+.dragging [data-zone=over]:not(:has(> .module > .panel:not([hidden]), > .module > .force:not([hidden]))) { min-height: 0; height: 0; margin-bottom: -.8rem; }
+[draggable=true] { cursor: grab; } [draggable=true]:active { cursor: grabbing; } .lifted { opacity: .45; }
 .dragging [data-zone] { min-height: 70px; outline: 2px dashed var(--line); outline-offset: 3px; border-radius: 8px; align-content: start; }
 .dragging .columns { align-items: stretch; }
 [data-zone] { position: relative; } .drop-line { position: absolute; left: 0; right: 0; pointer-events: none; height: 5px; border-radius: 3px; background: var(--gold); }

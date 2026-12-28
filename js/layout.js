@@ -1,7 +1,8 @@
 // Which section of the sheet sits where, and which ones are folded. The container at the top is fixed and not listed here.
 // A layout is {zones: {zone: [section, ...]}, folded: {section: true or false}}.
-// Zones in page order: two columns, a full-width part, two more columns.
+// Zones in page order: a full-width part, two columns, a full-width part, two more columns.
 const START = {
+  over: ['droid'],
   left: ['health', 'combat', 'ailments', 'equipment'],
   right: ['abilities', 'skills'],
   across: ['force', 'craft'],
