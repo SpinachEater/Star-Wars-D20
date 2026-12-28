@@ -154,3 +154,6 @@ dialog::backdrop { background: rgb(22 33 43 / .6); }
   .skills input { width: 100%; }
   .item, .line, tr { break-inside: avoid; }
 }
+
+.custom-item { grid-column: 1 / -1; } .custom-item > summary { cursor: pointer; font-size: .85rem; color: var(--muted); } .custom-item[open] > summary { margin-bottom: .4rem; }
+.item .mod, .mod { display: block; font-size: .85rem; margin: .2rem 0; } .item label.mod:has(input) input, .mod input { display: inline-block; margin: 0 .2rem 0 0; } .mod input[type=number] { width: 54px; min-height: 28px; padding: .1rem .25rem; }

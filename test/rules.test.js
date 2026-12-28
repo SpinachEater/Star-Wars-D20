@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../js/rules.js';
+import { customLimits, customWork } from '../js/armory.js';
 import * as L from '../js/levels.js';
 import * as H from '../js/health.js';
 import * as F from '../js/fight.js';
@@ -242,7 +243,7 @@ test('weapons: the list is complete and consistent', () => {
     assert.ok(x.size === '' || x.size in R.SIZES, x.name);
   }
   assert.equal(R.findWeapon({ name: 'double-bladed lightsaber' }).name, 'Lightsaber, double');
-  assert.equal(ARMOR.length, 11);
+  assert.equal(ARMOR.length, 25);
 });
 
 test('weapons: attack comes from the sheet, feats and proficiency', () => {
@@ -967,4 +968,58 @@ test('Force skills from Power of the Jedi need all of their feats', () => {
   assert.equal(at().locked, 'Force Mind');
   c.forceFeats.push({ name: 'Force Mind', detail: '' });
   assert.equal(at().usable, true);
+});
+
+// ---------- extra weapons and armor, customizing ----------
+
+test('extra weapons: models count as the kind they belong to', () => {
+  const c = armed('BlasTech DL-22', { classes: [{ name: 'Soldier', level: 1 }] });
+  assert.deepEqual([weapon(c).attack, weapon(c).damage], [1, '3d6+1']);
+  c.feats = [feat('Weapon Focus', 'blaster pistol')];
+  assert.equal(weapon(c).attack, 2);
+  assert.equal(weapon(armed('Luxan Penetrator MB-450', { classes: [{ name: 'Soldier', level: 1 }] })).attack, -1);
+  const flame = armed('Flamemaster Flame Rifle', { classes: [{ name: 'Soldier', level: 1 }] });
+  assert.equal(weapon(flame).proficient, false);
+  flame.feats = [feat('Exotic Weapon Proficiency', 'flame projector')];
+  assert.equal(weapon(flame).proficient, true);
+  for (const x of WEAPONS.filter((o) => o.like && !/^(Disruptor|Dart)/.test(o.like))) assert.ok(WEAPONS.some((o) => o.name === x.like), x.like);
+});
+
+test('customizing: changes show up in the numbers, the load and the round', () => {
+  const c = armed('Blaster pistol', { classes: [{ name: 'Soldier', level: 1 }] });
+  Object.assign(c.weapons[0], { mods: { range: 1, threat: 1, damage: 1, light: 1, multifire: 1, rapid: 1 }, sight: '' });
+  const w = weapon(c);
+  assert.deepEqual([w.range, w.critical, w.damage, w.attack], ['14 m', '19\u201320', '3d6+1', 0]);
+  assert.equal(R.calculate(c).weight, 0.5);
+  const round = (f) => F.attackRound(c, R.calculate(c), { ...F.newFight(), ...f });
+  assert.equal(round({ shots: 'multi' }).lines[0].text, '\u22123/\u22123');
+  assert.equal(round({ shots: 'rapid' }).lines[0].text, '\u22121/\u22121');
+  assert.equal(round({ distance: 45 }).lines[0].text, '\u22126');
+  c.weapons[0].sight = 'ranging';
+  assert.equal(round({ distance: 45 }).lines[0].text, '\u22122');
+  c.weapons[0].sight = '4';
+  assert.equal(round({ distance: 45 }).lines[0].text, '+0');
+});
+
+test('customizing: limits, price and days', () => {
+  const pistol = WEAPONS.find((x) => x.name === 'Blaster pistol');
+  assert.deepEqual(customLimits(pistol, false), { most: 2, dc: 15 });
+  assert.deepEqual(customLimits(pistol, true), { most: 3, dc: 15 });
+  assert.deepEqual(customWork(pistol, 1, 10, 15), { price: 750, materials: 125, days: 4 });
+  assert.equal(customWork(pistol, 1, 3, 15).days, null);
+  assert.equal(customLimits(WEAPONS.find((x) => x.name === 'Grenade, frag'), true).most, 0);
+});
+
+test('extra armor: worn bonuses and changes to armor', () => {
+  const c = hero();
+  c.armor = [{ ...R.fillArmor('Shadowsuit', c), worn: true, proficient: true }];
+  assert.equal(skill(c, R.calculate(c), 'Hide').bonus, 10);
+  c.armor[0].worn = false;
+  assert.equal(skill(c, R.calculate(c), 'Hide').bonus, 0);
+  c.armor = [{ ...R.fillArmor('Battle armor, padded', c), worn: true, proficient: true }];
+  const before = R.calculate(c);
+  c.armor[0].mods = { dex: 1, penalty: 1, speed: 1, light: 1 };
+  const after = R.calculate(c);
+  assert.deepEqual([after.maxDex - before.maxDex, after.checkPenalty - before.checkPenalty, after.speed - before.speed], [1, 1, 2]);
+  assert.ok(after.weight < before.weight);
 });

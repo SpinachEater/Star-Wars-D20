@@ -5,6 +5,7 @@ import { CRAFTS } from './house.js';
 import * as Health from './health.js';
 import { attackRound, newFight } from './fight.js';
 import * as Force from './force.js';
+import { WEAPON_MODS, ARMOR_MODS, SIGHTS, customLimits, customWork, countMods, modCritical, modRange, modWeight, modOf } from './armory.js';
 import { connect, Conflict } from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -664,8 +665,8 @@ function attackOptions() {
     }));
 }
 
-const BLANK_WEAPON = { base: '', kind: '', name: '', attack: '', bonus: 0, prof: '', damage: '', critical: '', range: '', type: '', size: '', weight: '', special: '' };
-const BLANK_ARMOR = { base: '', name: '', type: '', maxDex: '', dr: '', penalty: '', speed: '', weight: '', special: '', worn: true, proficient: true };
+const BLANK_WEAPON = { base: '', kind: '', name: '', attack: '', bonus: 0, prof: '', damage: '', critical: '', range: '', type: '', size: '', weight: '', special: '', mods: {}, personal: false, sight: '' };
+const BLANK_ARMOR = { base: '', name: '', type: '', maxDex: '', dr: '', penalty: '', speed: '', weight: '', special: '', worn: true, proficient: true, mods: {}, personal: false };
 
 function equipment() {
   const picker = (path, i, list, fill) => h('select', { 'aria-label': `Fill in from the book`, 'data-pick': `${path}.${i}`, onchange: (e) => {
@@ -675,7 +676,7 @@ function equipment() {
   } }, h('option', { value: '' }, 'Pick from the book…'), list);
   const groups = [...new Set(WEAPONS.map((x) => x.group))];
   const weaponList = () => groups.map((g) => h('optgroup', { label: g[0].toUpperCase() + g.slice(1) },
-    WEAPONS.filter((x) => x.group === g).map((x) => h('option', { value: x.name }, `${x.name} (${x.damage || 'stun'})`))));
+    WEAPONS.filter((x) => x.group === g).sort((a, b) => a.name.localeCompare(b.name)).map((x) => h('option', { value: x.name }, `${x.name} (${x.damage || 'no damage'})`))));
   const armorList = () => ['Light', 'Medium', 'Heavy', 'Powered'].map((g) => h('optgroup', { label: g },
     ARMOR.filter((x) => x.type === g).map((x) => h('option', { value: x.name }, x.name))));
   const box = (path, i, what, fields) => h('div', { class: 'item' }, removeButton(path, i, what),
@@ -695,10 +696,11 @@ function equipment() {
     ['prof', 'Proficient', 'text', [['', 'From feats'], ['yes', 'Yes'], ['no', 'No']]],
     ['damage', 'Base damage'], ['critical', 'Critical'], ['range', 'Range'], ['type', 'Type'], ['size', 'Size'], ['weight', 'Weight (kg)', 'number'], ['special', 'Special properties'],
     live(h('p', { class: 'warn' }), (el, c) => { const w = c.weapons[i]; el.textContent = w?.kind && !w.proficient ? 'Not proficient: −4 to attack.' : ''; el.hidden = !el.textContent; }),
+    customize('weapons', i),
   ]);
   const armor = (i) => box('armor', i, 'armor', [
     ['name', 'Armor'], labelled('From the book', picker('armor', i, armorList(), R.fillArmor), 'wide'),
-    ['type', 'Type'], ['maxDex', 'Max. Dex', 'number'], ['dr', 'Damage reduction'], ['penalty', 'Check penalty', 'number'], ['speed', 'Speed'], ['weight', 'Weight (kg)', 'number'], ['special', 'Special properties'], ['worn', 'Worn', 'check'], ['proficient', 'Proficient', 'check']]);
+    ['type', 'Type'], ['maxDex', 'Max. Dex', 'number'], ['dr', 'Damage reduction'], ['penalty', 'Check penalty', 'number'], ['speed', 'Speed'], ['weight', 'Weight (kg)', 'number'], ['special', 'Special properties'], ['worn', 'Worn', 'check'], ['proficient', 'Proficient', 'check'], customize('armor', i)]);
   return panel('Weapons and armor', 'equipment',
     sheet.data.weapons.map((_, i) => weapon(i)),
     sheet.data.armor.map((_, i) => armor(i)),
@@ -706,6 +708,48 @@ function equipment() {
     addButton('weapons', () => ({ ...BLANK_WEAPON }), 'Add weapon'),
     addButton('armor', () => ({ ...BLANK_ARMOR }), 'Add armor'),
     attackOptions());
+}
+
+// The changes made to one weapon or suit of armor, what they do and what they cost.
+function customize(path, i) {
+  const row = sheet.data[path][i];
+  const isArmor = path === 'armor';
+  const info = isArmor ? R.findArmor(row) : R.findWeapon(row);
+  const kind = info || (isArmor && row.type ? { type: row.type, cost: 0 } : null);
+  const list = Object.entries(isArmor ? ARMOR_MODS : WEAPON_MODS)
+    .filter(([k, [, , only]]) => (!only || only.includes(kind?.type)) && (isArmor || info?.kind !== 'melee' || !['range', 'multifire', 'rapid'].includes(k)));
+  const p = `${path}.${i}`;
+  const name = row.name || (isArmor ? 'Armor' : 'Weapon');
+  const ranged = !isArmor && (row.kind || info?.kind) === 'ranged';
+  const mod = ([key, [text, many]]) => (many
+    ? h('label', { class: 'mod' }, h('input', { type: 'number', min: 0, step: 1, 'data-path': `${p}.mods.${key}`, 'aria-label': `${name}: ${text}`, value: row.mods?.[key] || '', placeholder: '0', oninput: (e) => { sheet.data[path][i].mods[key] = Number(e.target.value) || 0; changed(); } }), ` ${text}`)
+    : h('label', { class: 'mod' }, h('input', { type: 'checkbox', 'data-path': `${p}.mods.${key}`, checked: !!row.mods?.[key], onchange: (e) => { sheet.data[path][i].mods[key] = e.target.checked ? 1 : 0; changed(); } }), ` ${text}`));
+  const said = live(h('div', { class: 'said' }), (el, c) => {
+    const x = sheet.data[path][i];
+    if (!x) return;
+    const n = countMods(x);
+    const { most, dc } = customLimits(kind, x.personal);
+    const lines = [];
+    if (n && isArmor) {
+      lines.push(['', [modOf(x, 'dex') && `max. Dex ${R.signed(R.num(x.maxDex) + 1)}`, modOf(x, 'penalty') && `check penalty ${-Math.max(0, Math.abs(R.num(x.penalty)) - 1) || 0}`.replace('-', '\u2212'), modOf(x, 'speed') && 'speed +2 m, up to your normal speed', modOf(x, 'light') && `${modWeight(x, true)} kg`]]);
+    } else if (n) lines.push(['', [modOf(x, 'range') && `range ${modRange(x)}`, modOf(x, 'threat') && `critical ${modCritical(x)}`, modOf(x, 'light') && `${modWeight(x)} kg`]]);
+    const parts = lines.flatMap(([, l]) => l.filter(Boolean));
+    const best = c.skills.reduce((b, s, j) => (['Repair', 'Craft'].includes(sheet.data.skills[j].name) && s.usable && s.total > b ? s.total : b), 0);
+    const work = n && info?.cost ? customWork(info, n, best, dc) : null;
+    el.replaceChildren(...[
+      parts.length && h('p', { class: 'hint' }, `With the changes: ${parts.join(', ')}.`),
+      n > most && h('p', { class: 'warn' }, kind ? most ? `The book allows ${most} change${most > 1 ? 's' : ''} here${!x.personal && customLimits(kind, true).most > most ? `, or ${customLimits(kind, true).most} when personalized` : ''}.` : x.personal || !customLimits(kind, true).most ? 'The book does not allow changes to this.' : `The book allows changes here only when it is personalized (${customLimits(kind, true).most}).` : 'Pick it from the book to see how many changes are allowed.'),
+      work && h('p', { class: 'hint' }, `Worth ${work.price.toLocaleString()} credits afterwards. Doing it yourself: ${work.materials.toLocaleString()} credits of materials, Repair or Craft check DC ${dc}${work.days ? `, about ${work.days} day${work.days > 1 ? 's' : ''} when taking 10 each day (your best is ${R.signed(best)}), then one last check` : `. Your best is ${R.signed(best)}, which is too low when taking 10`}.`),
+      !isArmor && x.sight && h('p', { class: 'hint' }, `${SIGHTS[x.sight][0]}, ${SIGHTS[x.sight][1].toLocaleString()} credits. ${SIGHTS[x.sight][3]}`),
+    ].filter(Boolean));
+  });
+  return h('details', { class: 'custom-item', open: countMods(row) > 0 || !!row.sight }, h('summary', {}, 'Customize'),
+    info?.book && h('p', { class: 'hint' }, `${info.book.replace(/ (\d+)$/, ', page $1')}. ${info.cost ? `${info.cost.toLocaleString()} credits.` : ''}`),
+    info?.like && h('p', { class: 'hint' }, `Weapon Focus and similar feats for ${info.like.toLowerCase()} count for this one too.`),
+    h('div', { class: 'two' }, list.map(mod)),
+    h('label', { class: 'mod' }, field(`${p}.personal`, { type: 'check', label: `${name}: made for you alone` }), ' Personalized: allows one more change, but only you use it well'),
+    (ranged || row.sight) && labelled('Sight', field(`${p}.sight`, { label: `${name}: sight`, options: [['', 'None'], ...Object.entries(SIGHTS).map(([k, [t]]) => [k, t])] })),
+    said);
 }
 
 function skillTable(path, title, force) {

@@ -1,4 +1,5 @@
 // One round of attacks with the options of chapter eight added in.
+import { SIGHTS, modOf } from './armory.js';
 import { num, signed, attackSequence, addDamage, SIZES } from './rules.js';
 
 // Table 8-3: [main hand, off hand]
@@ -26,6 +27,7 @@ export function attackRound(c, out, f) {
   let extra = 0; // attacks added at the best bonus
   let damage = 0;
   let single = false;
+  let first = 0; // applies to the first attack only
 
   if (f.stance === 'defensive') { all += plus(why, -4, 'fighting defensively'); defense += plus(defenseWhy, 2, 'fighting defensively'); }
   if (f.stance === 'total') { defense += plus(defenseWhy, 4, 'total defense'); notes.push('Total defense takes the place of your attack.'); }
@@ -37,14 +39,14 @@ export function attackRound(c, out, f) {
   }
 
   if (f.shots === 'rapid') {
-    all += plus(why, -2, 'Rapid Shot'); extra += 1;
+    all += plus(why, -2 + modOf(row, 'rapid'), 'Rapid Shot'); extra += 1;
     if (!has('Rapid Shot')) notes.push('Rapid Shot is not among your feats.');
     if (melee) notes.push('Rapid Shot needs a ranged weapon.');
   }
   if (f.shots === 'multi' || f.shots === 'auto') {
     const auto = f.shots === 'auto';
     const eased = has('Multishot') ? 2 : 0;
-    all += plus(why, (auto ? -6 : -4) + eased, `${auto ? 'autofire' : 'multifire'}${eased ? ' with Multishot' : ''}`);
+    all += plus(why, (auto ? -6 : -4) + eased + modOf(row, 'multifire'), `${auto ? 'autofire' : 'multifire'}${eased ? ' with Multishot' : ''}`);
     extra += auto ? 2 : 1;
     if (!(w.info?.fire || '').includes(auto ? 'A' : 'M')) notes.push(`The book does not list ${auto ? 'autofire' : 'multifire'} for this weapon.`);
   }
@@ -59,13 +61,16 @@ export function attackRound(c, out, f) {
     }
   } else if (f.distance !== '') {
     const metres = Math.max(0, num(f.distance));
-    const step = parseFloat(String(row.range).replace(',', '.')) * (has('Far Shot') ? (w.kind === 'thrown' ? 2 : 1.5) : 1);
+    const step = parseFloat(String(w.range).replace(',', '.')) * (has('Far Shot') ? (w.kind === 'thrown' ? 2 : 1.5) : 1);
     if (step > 0) {
-      const steps = Math.floor(metres / step);
+      const zoom = Number(row.sight) || 1;
+      const steps = Math.max(0, Math.floor(metres / zoom / step) - (row.sight === 'ranging' ? 2 : 0));
       const max = w.kind === 'thrown' ? 5 : 10;
       if (metres > step * max) notes.push(`Out of range: this weapon reaches ${step * max} m.`);
-      all += plus(why, -2 * steps, `range (${metres} m)`);
+      all += plus(why, (w.info?.fall || -2) * steps, `range (${metres} m)`);
+      if (zoom > 1) { notes.push(`${SIGHTS[row.sight][0]}: ${SIGHTS[row.sight][3]}`); }
     }
+    if (row.sight === 'imager' && w.info?.group === 'blaster rifles' && metres <= 50) { first += 1; notes.push('Target imager: +1 on the first shot, counted in the first number.'); }
     if (metres <= 10 && has('Point Blank Shot')) { all += plus(why, 1, 'Point Blank Shot'); damage += 1; }
   }
   if (has('Combat Expertise') && num(f.expertise) > 0) {
@@ -96,7 +101,9 @@ export function attackRound(c, out, f) {
   if (f.stance !== 'total') {
     const best = (typed ? Number(typed[1]) : w.attack) + all + hands[0];
     const normal = single ? signed(best) : attackSequence(best, out.bab);
-    lines.push({ name: row.name || 'Weapon', text: [...Array(single ? 0 : extra).fill(signed(best)), normal].join('/'), damage: withDamage(half(w.damage, 0)) });
+    const shots = [...Array(single ? 0 : extra).fill(signed(best)), ...normal.split('/')];
+    if (first) shots[0] = signed(best + first);
+    lines.push({ name: row.name || 'Weapon', text: shots.join('/'), damage: withDamage(half(w.damage, 0)) });
     if (second) {
       const base = f.other === 'double' ? (typed ? Number(typed[1]) : w.attack) : second.attack;
       if (base === null) notes.push('Set "Used as" on the second weapon first.');

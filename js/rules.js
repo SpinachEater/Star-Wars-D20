@@ -4,6 +4,7 @@
 import { SPECIES, SPECIES_TRAITS, FEAT_BONUSES, REPEATABLE, CLASS_FEATS, SABER_LEVELS, WEAPONS, ARMOR as ARMOR_LIST, PRESTIGE, CLASS_POINTS, CLASS_DUE, FEAT_NEEDS, KNIGHT_FEAT, CLASS_ABILITIES, ARCHETYPES, abilityNote, JEDI_CLASSES, SITH_CLASSES } from './data.js';
 import { EXTRA_FEATS } from './feats.js';
 import { MERGED, MERGED_INTO, HOUSE_CLASSES } from './house.js';
+import { SIGHTS, modOf, modRange, modCritical, modWeight } from './armory.js';
 
 export const ABILITIES = [
   ['str', 'Strength'], ['dex', 'Dexterity'], ['con', 'Constitution'],
@@ -456,26 +457,27 @@ export const findArmor = (row) => ARMOR_LIST.find((x) => sameWeapon(x.name, row.
 // What picking from the book writes into a row. The row stays editable.
 export function fillWeapon(name) {
   const x = WEAPONS.find((o) => o.name === name);
-  return { base: x.name, name: x.name, damage: x.damage, critical: x.critical, range: x.range, type: x.type, size: x.size, weight: x.weight, special: x.special, kind: x.kind };
+  return { base: x.name, name: x.name, damage: x.damage, critical: x.critical, range: x.range, type: x.type, size: x.size, weight: x.weight, special: x.special, kind: x.kind, sight: '', personal: false, mods: {} };
 }
 // The claws, tusks and stingers a species is born with, as weapon rows.
 export const naturalWeapons = (species) => (SPECIES_TRAITS[species]?.attacks || []).map(([name, damage, type, critical, range = '']) => ({
-  attack: '', bonus: 0, base: '', name, damage, critical, range, type, size: '', weight: 0, special: 'Natural weapon', kind: range ? 'ranged' : 'melee', prof: range ? 'no' : 'yes',
+  attack: '', bonus: 0, base: '', name, damage, critical, range, type, size: '', weight: 0, special: 'Natural weapon', sight: '', personal: false, mods: {}, kind: range ? 'ranged' : 'melee', prof: range ? 'no' : 'yes',
 }));
 const smallFolk = (c) => (num(c.speed) || 10) < 8;
 export function fillArmor(name, c) {
   const x = ARMOR_LIST.find((o) => o.name === name);
   return {
     base: x.name, name: x.name, type: x.type, maxDex: x.maxDex, dr: String(x.dr), penalty: x.penalty,
-    speed: String(x.speed[smallFolk(c) ? 1 : 0]), weight: (SIZES[c.size] ?? 0) > 0 ? x.weight / 2 : x.weight,
-    proficient: hasArmorFeat(allFeats(c), x.type),
+    speed: String(x.speed[smallFolk(c) ? 1 : 0]), special: x.special || '', weight: (SIZES[c.size] ?? 0) > 0 ? x.weight / 2 : x.weight,
+    proficient: hasArmorFeat(allFeats(c), x.type), personal: false, mods: {},
   };
 }
 const hasArmorFeat = (owned, type) => owned.some((f) => f.name === `Armor Proficiency (${String(type).toLowerCase()})`);
 
 export function isProficient(owned, info) {
   if (!info || info.name === 'Unarmed strike' || info.name === 'Combat gloves') return true;
-  if (info.group === 'exotic') return owned.some((f) => f.name === 'Exotic Weapon Proficiency' && sameWeapon(f.detail, info.name));
+  // One feat can cover a kind of exotic weapon, such as all flame projectors.
+  if (info.group === 'exotic') return owned.some((f) => f.name === 'Exotic Weapon Proficiency' && [info.name, info.exotic].some((n) => sameWeapon(f.detail, n) || sameWeapon(`${f.detail}s`, n)));
   const group = info.group.split(' ');
   // "blaster pistols", "simple" and "simple weapons" all count
   return owned.some((f) => f.name === 'Weapon Group Proficiency' && (f.detail.toLowerCase().includes(info.group) || group.length === 2 && group[1] === 'weapons' && f.detail.toLowerCase().trim() === group[0]));
@@ -496,9 +498,9 @@ function weaponLine(c, out, row) {
   const info = findWeapon(row);
   const kind = row.kind || info?.kind || '';
   const owned = out.feats;
-  const names = [row.base, row.name, info?.name];
+  const names = [row.base, row.name, info?.name, info?.like];
   const chosen = (feat) => owned.some((f) => f.name === feat && names.some((n) => sameWeapon(f.detail, n) || (sameWeapon(n, 'Combat gloves') && sameWeapon(f.detail, 'combat glove'))));
-  const res = { info, kind, attack: null, text: '', why: '', damage: String(row.damage || ''), damageWhy: '', proficient: row.prof ? row.prof === 'yes' : isProficient(owned, info) };
+  const res = { info, kind, attack: null, text: '', why: '', damage: String(row.damage || ''), damageWhy: '', range: modRange(row), critical: modCritical(row), proficient: row.prof ? row.prof === 'yes' : isProficient(owned, info) };
   if (!kind) return res;
   const why = [];
   const plus = (n, from) => { if (n) why.push(`${signed(n)} ${from}`); return n; };
@@ -511,6 +513,8 @@ function weaponLine(c, out, row) {
   if (chosen('Weapon Focus')) total += plus(1, 'Weapon Focus');
   if (!res.proficient) total += plus(-4, 'not proficient');
   total += plus(num(row.bonus), 'weapon bonus');
+  total += plus(info?.hit || 0, 'this model');
+  total += plus(modOf(row, 'accuracy') - modOf(row, 'damage'), 'customized');
   res.attack = total;
   res.text = attackSequence(total, out.bab);
   res.why = why.join(', ');
@@ -521,6 +525,8 @@ function weaponLine(c, out, row) {
   const art = c.auto && unarmed && UNARMED.find(([n]) => owned.some((f) => f.name === n));
   if (art) { text = text.replace(/\d+d\d+/, art[1]); dmg.push(art[0]); res.critical = art[2]; }
   if (c.auto && info?.saber && out.saberDice) { text = addDice(text, out.saberDice); dmg.push(`+${out.saberDice}d8 from class levels`); }
+  const tuned = modOf(row, 'damage') - modOf(row, 'accuracy');
+  if (text && tuned) { text = addDamage(text, tuned); dmg.push(`${signed(tuned)} customized`); }
   if (text && chosen('Weapon Specialization')) { text = addDamage(text, 2); dmg.push('+2 Weapon Specialization'); }
   for (const [feat, part, n] of [['Razorbite', /^bite/i, 2], ['Razorclaws', /^claw/i, 1]]) {
     if (text && c.auto && part.test(row.name) && owned.some((f) => f.name === feat)) { text = addDamage(text, n); dmg.push(`${signed(n)} ${feat}`); }
@@ -622,6 +628,9 @@ export function calculate(c) {
       if (amount) book.add(to, amount, type, v.name);
     }
   }
+  if (c.auto) {
+    for (const a of c.armor.filter((x) => x.worn)) for (const [to, amount, type] of findArmor(a)?.gives || []) book.add(to, amount, type, a.name || 'armor');
+  }
   // Tainted at half your Wisdom in dark side points, dark at all of it (or when a check to resist failed).
   const wisdom = num(c.abilities.wis.score) + (adjust.wis || 0);
   const dsp = num(c.darkSidePoints);
@@ -685,17 +694,19 @@ export function calculate(c) {
 
   // Load and armor: the worse of the two applies, they do not add up.
   const worn = c.armor.filter((a) => a.worn);
-  out.weight = [...c.gear, ...c.weapons, ...c.armor]
-    .reduce((t, i) => t + num(i.weight) * (filled(i.qty) ? num(i.qty) : 1), 0);
+  out.weight = c.gear.reduce((t, i) => t + num(i.weight) * (filled(i.qty) ? num(i.qty) : 1), 0)
+    + c.weapons.reduce((t, i) => t + modWeight(i) + (SIGHTS[i.sight]?.[2] || 0), 0)
+    + c.armor.reduce((t, i) => t + modWeight(i, true), 0);
   out.weight = Math.round(out.weight * 100) / 100;
   out.loads = loadLimits(out.ability.str.score, c.size);
   const [light, medium, heavy] = out.loads;
   out.load = out.weight <= light ? 'Light' : out.weight <= medium ? 'Medium' : out.weight <= heavy ? 'Heavy' : 'Overloaded';
   const loadDex = { Light: Infinity, Medium: 3, Heavy: 1, Overloaded: 0 }[out.load]; // Table 6-11
   const loadPenalty = { Light: 0, Medium: 3, Heavy: 6, Overloaded: 6 }[out.load];
-  const armorDex = Math.min(Infinity, ...worn.filter((a) => filled(a.maxDex)).map((a) => num(a.maxDex)));
-  const armorPenalty = Math.max(0, ...worn.map((a) => Math.abs(num(a.penalty))));
-  const unskilledPenalty = Math.max(0, ...worn.filter((a) => a.proficient === false).map((a) => Math.abs(num(a.penalty))));
+  const armorDex = Math.min(Infinity, ...worn.filter((a) => filled(a.maxDex)).map((a) => num(a.maxDex) + modOf(a, 'dex')));
+  const penaltyOf = (a) => Math.max(0, Math.abs(num(a.penalty)) - modOf(a, 'penalty'));
+  const armorPenalty = Math.max(0, ...worn.map(penaltyOf));
+  const unskilledPenalty = Math.max(0, ...worn.filter((a) => a.proficient === false).map(penaltyOf));
   out.maxDex = Math.min(loadDex, armorDex);
   out.checkPenalty = -Math.max(loadPenalty, armorPenalty) || 0;
   if (unskilledPenalty) out.notes.push('Not proficient with worn armor: its penalty also applies to attacks and to every Strength and Dexterity skill.');
@@ -703,7 +714,7 @@ export function calculate(c) {
   // Armor and load each set a lower speed; the slower one counts. c.speed stays the unburdened speed.
   const column = smallFolk(c) ? 1 : 0;
   const base = filled(c.speed) && c.speed !== '' ? num(c.speed) : 10;
-  const armorSpeeds = worn.map((a) => findArmor(a)?.speed[column] ?? (parseFloat(a.speed) || base));
+  const armorSpeeds = worn.map((a) => Math.min(base, (findArmor(a)?.speed[column] ?? (parseFloat(a.speed) || base)) + 2 * modOf(a, 'speed')));
   const loadSpeed = { Light: base, Medium: [6, 4][column], Heavy: [6, 4][column], Overloaded: 2 }[out.load];
   out.speed = Math.min(base, loadSpeed, ...armorSpeeds);
   const slowRun = ['Heavy', 'Overloaded'].includes(out.load) || worn.some((a) => /heavy/i.test(findArmor(a)?.type || a.type));
@@ -849,8 +860,9 @@ export function normalize(input) {
   const c = merge(newCharacter(), JSON.parse(JSON.stringify(input)));
   // Sheets from before automatic bonuses may have them typed in under Misc., so they start switched off.
   if (typeof input.auto !== 'boolean') c.auto = false;
-  c.weapons = c.weapons.map((x) => ({ base: '', kind: '', bonus: 0, prof: '', ...x }));
-  c.armor = c.armor.map((x) => ({ base: '', ...x }));
+  const mods = (x) => ({ personal: false, ...x, mods: x.mods && typeof x.mods === 'object' ? x.mods : {} });
+  c.weapons = c.weapons.map((x) => mods({ base: '', kind: '', bonus: 0, prof: '', sight: '', ...x }));
+  c.armor = c.armor.map((x) => mods({ base: '', ...x }));
   c.schema = 2;
   return c;
 }

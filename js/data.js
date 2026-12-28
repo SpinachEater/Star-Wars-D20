@@ -70,7 +70,7 @@ export const SABER_LEVELS = { 'Jedi Consular': [6, 12, 18], 'Jedi Guardian': [5,
 // ---------- weapons and armor (tables 7-2 and 7-3) ----------
 
 // kind: melee, ranged (Dexterity, no Strength to damage) or thrown (Dexterity to hit, Strength to damage)
-const w = (name, cost, damage, critical, range, weight, stun, type, size, group, kind, more = {}) => ({
+export const w = (name, cost, damage, critical, range, weight, stun, type, size, group, kind, more = {}) => ({
   name, cost, damage, critical, range, weight, type, size, group, kind, special: stun ? `Stun DC ${stun}` : '', ...more,
 });
 const M = 'melee', RG = 'ranged', TH = 'thrown';
@@ -122,7 +122,7 @@ export const WEAPONS = [
   w('Electro-net', 300, '', '', '2 m', 7, 12, '', 'Medium', EXOTIC, TH, { noStrength: true }),
 ];
 
-const ar = (name, type, cost, dr, maxDex, penalty, speed, weight) => ({ name, type, cost, dr, maxDex, penalty, speed, weight });
+export const ar = (name, type, cost, dr, maxDex, penalty, speed, weight) => ({ name, type, cost, dr, maxDex, penalty, speed, weight });
 export const ARMOR = [ // speed: [for base 10 m, for base 6 m]
   ar('Blast helmet and vest', 'Light', 500, 2, 5, -1, [10, 6], 3),
   ar('Combat jumpsuit', 'Light', 1500, 3, 4, -3, [10, 6], 8),
