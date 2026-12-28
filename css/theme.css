@@ -42,6 +42,8 @@ button { background: #1b2937; }
 button:hover:not(:disabled) { background: #24374a; border-color: var(--accent); }
 button.quiet, .x, button.quiet:hover:not(:disabled) { background: none; }
 button.primary, #bar button.primary, .side-tab { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
+#bar .views button { font-family: var(--title); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: .88rem; color: #cfe6fa; border-color: #4d7595; }
+#bar .views button[aria-pressed=true] { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
 button.primary:hover:not(:disabled), .side-tab:hover:not(:disabled) { background: #ffe785; border-color: #ffe785; }
 input, select, textarea { background: var(--well); }
 input:hover, select:hover, textarea:hover { border-color: #5f7a92; }

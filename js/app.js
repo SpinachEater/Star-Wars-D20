@@ -14,7 +14,7 @@ import { startDroid } from './levels.js';
 import { GEAR, findGear, startingCredits } from './gear.js';
 import { CYBER, findCyber, partCost } from './cyber.js';
 import { isPortrait, readPortrait } from './portrait.js';
-import { SECTIONS, ZONES, across, newLayout, place, readLayout, step } from './layout.js';
+import { SECTIONS, VIEWS, ZONES, across, choose, newLayout, place, putAway, readLayout, step } from './layout.js';
 import { connect, Conflict } from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -100,15 +100,16 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${
 function drawBar() {
   const dirty = isDirty();
   const who = user && (user.displayName || user.email);
-  const parts = [h('div', { class: 'title' },
+  const title = h('div', { class: 'title' },
     h('button', { class: 'brand', type: 'button', onclick: goHome }, 'D20 Character Record'),
-    who && h('span', { id: 'who', title: user.email }, `Signed in as ${who}`))];
+    who && h('span', { id: 'who', title: user.email }, `Signed in as ${who}`));
+  const parts = [];
   if (sheet) {
     const status = sheet.viewing
       ? `Viewing version ${sheet.version}`
       : dirty ? (sheet.version ? `Unsaved changes since version ${sheet.version}` : 'Not saved yet')
         : `Version ${sheet.version}, saved ${when(sheet.savedAt)}`;
-    parts.push(h('span', { id: 'status', class: dirty ? 'dirty' : '' }, status));
+    title.append(h('span', { id: 'status', class: dirty ? 'dirty' : '' }, status));
     if (sheet.viewing) {
       parts.push(
         h('button', { type: 'button', onclick: restore }, 'Restore this version'),
@@ -124,8 +125,14 @@ function drawBar() {
     }
   }
   if (user) parts.push(h('button', { type: 'button', class: 'quiet', onclick: leave }, 'Sign out'));
-  bar.replaceChildren(...parts);
+  // The views stay the same elements, so typing on the sheet does not redraw them.
+  if (!sheet) views.remove();
+  bar.replaceChildren(title, ...(sheet ? [views] : []), h('div', { class: 'tools' }, parts));
+  for (const b of views.children) b.setAttribute('aria-pressed', String(b.dataset.view === view));
 }
+
+const views = h('div', { class: 'views', role: 'group', 'aria-label': 'View' },
+  Object.entries(VIEWS).map(([id, v]) => h('button', { type: 'button', 'data-view': id, onclick: () => showView(id) }, v.name)));
 
 async function okToLeave() {
   if (!isDirty()) return true;
@@ -193,6 +200,7 @@ async function showList() {
 function begin(rec) {
   hit.said = '';
   fight = newFight();
+  if (!rec.version) keepView('all'); // a new sheet has to be filled in first
   loadLayout();
   sheet = { ...rec, savedJson: rec.version ? JSON.stringify(rec.data) : '' };
   drawSheet();
@@ -1247,16 +1255,34 @@ function languages() {
 
 // ---------- sections that fold and move ----------
 // The arrangement belongs to the person, not the character: it is kept in this browser and used for every sheet.
+// Each view has its own.
 
-const layoutKey = () => `sheet-layout:${user?.uid || 'trial'}`;
+let view = 'all';
+const viewKey = () => `sheet-view:${user?.uid || 'trial'}`;
+const layoutKey = () => `sheet-layout:${user?.uid || 'trial'}${view === 'all' ? '' : `:${view}`}`;
 let layout = newLayout();
 let modules = {};
 let dragging = null;
 
+function keepView(id) {
+  view = id;
+  try { localStorage.setItem(viewKey(), id); } catch { /* storage full: it lasts until the page closes */ }
+}
 function loadLayout() {
+  try { view = localStorage.getItem(viewKey()) || view; } catch { /* no storage */ }
+  if (!Object.hasOwn(VIEWS, view)) view = 'all';
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(layoutKey())); } catch { /* unreadable: use the usual one */ }
-  layout = readLayout(saved);
+  layout = view === 'all' ? readLayout(saved) : saved?.zones ? readLayout(saved, []) : newLayout(view);
+}
+function showView(id) {
+  const { planner, traits } = layout.folded; // the sidebars stay as they are
+  keepView(id);
+  loadLayout();
+  for (const [k, v] of Object.entries({ planner, traits })) if (v !== undefined) layout.folded[k] = v; else delete layout.folded[k];
+  drawSheet();
+  drawBar();
+  scrollTo(0, 0);
 }
 function setLayout(next) {
   layout = next;
@@ -1352,10 +1378,26 @@ document.addEventListener('drop', (e) => {
   arrange();
 });
 
-// Puts the sections where the layout says, without redrawing them.
-function arrange() {
+// Puts the sections where the layout says, without redrawing them. The ones that are put away stay up to date.
+function arrange(by = layout) {
   dropLine.remove();
-  for (const z of ZONES) main.querySelector(`[data-zone="${z}"]`).append(...layout.zones[z].map((id) => modules[id]));
+  const rest = putAway(by);
+  $('#away').append(...rest.map((id) => modules[id]));
+  for (const z of ZONES) main.querySelector(`[data-zone="${z}"]`).append(...by.zones[z].map((id) => modules[id]));
+  const line = $('#put-away');
+  line.hidden = view === 'all';
+  line.replaceChildren(...(line.hidden ? [] : [rest.length ? `Not in the ${VIEWS[view].name} view: ${rest.filter((id) => !modules[id].querySelector(':scope > [hidden]')).map(titleOf).join(', ')}. ` : 'This view shows every section. ',
+    act('Choose sections', chooseSections, { class: 'key' })]));
+}
+const titleOf = (id) => modules[id].querySelector('.fold, summary').textContent;
+
+async function chooseSections() {
+  const boxes = SECTIONS.map((id) => [id, h('input', { type: 'checkbox', checked: !putAway(layout).includes(id) })]);
+  const a = await ask(`Sections in the ${VIEWS[view].name} view`, h('div', { class: 'choose' }, boxes.map(([id, box]) => h('label', { class: 'inline' }, box, ` ${titleOf(id)}`))),
+    [['Cancel', null], ['Use these', 'ok', 'primary']]);
+  if (!a) return;
+  setLayout(choose(layout, boxes.filter(([, box]) => box.checked).map(([id]) => id)));
+  arrange();
 }
 
 async function moveMenu(id, title) {
@@ -1374,8 +1416,8 @@ function layoutLinks() {
   const all = (folded) => () => { for (const id of SECTIONS) setFolded(id, folded); };
   return h('div', { class: 'layout-links' }, act('Fold all', all(true), { class: 'key fold-all' }), act('Unfold all', all(false), { class: 'key unfold-all' }),
     act('Reset layout', async () => {
-      if (!(await ask('Put every section back?', h('p', {}, 'All sections return to their usual place and unfold. Nothing on the character changes.'), [['Cancel', null], ['Reset layout', 'ok', 'primary']]))) return;
-      setLayout(newLayout());
+      if (!(await ask('Put every section back?', h('p', {}, view === 'all' ? 'All sections return to their usual place and unfold. Nothing on the character changes.' : `The ${VIEWS[view].name} view goes back to its usual sections, in their usual places. The other views and the character stay as they are.`), [['Cancel', null], ['Reset layout', 'ok', 'primary']]))) return;
+      setLayout(newLayout(view));
       drawSheet();
     }, { class: 'key reset' }));
 }
@@ -1403,6 +1445,13 @@ function drawSheet() {
   const fixed = (id, el) => h('div', { class: 'module', 'data-module': id }, el);
   const top = module('top', panel('Character', 'top-box', h('div', { class: 'columns top' }, fixed('classes', classes()), identity(), fixed('details', details()))));
   live(top.querySelector('.fold'), (el, c) => { el.dataset.who = [sheet.data.name || 'Unnamed character', sheet.data.species, `level ${c.level}`].filter(Boolean).join(', '); });
+  // Force points are spent in play, so they stay within reach while the container is folded.
+  const points = (d) => { const input = main.querySelector('[data-path=forcePoints]'); input.value = R.num(input.value) + d; input.dispatchEvent(new Event('input')); };
+  top.firstElementChild.append(h('div', { class: 'quick' }, 'Force points',
+    h('span', { class: 'stepper' }, h('button', { type: 'button', 'aria-label': 'Spend a Force point', onclick: () => points(-1) }, '−'),
+      live(h('output', { class: 'big' }), (el) => { el.textContent = R.num(sheet.data.forcePoints); }),
+      h('button', { type: 'button', 'aria-label': 'Gain a Force point', onclick: () => points(1) }, '+'))));
+  main.dataset.view = view;
   const zone = (name, cls = '') => h('div', { class: `col ${cls}`, 'data-zone': name });
   main.replaceChildren(h('div', { class: 'side-tabs' },
     sideTab('planner', 'Class planner', 'Archetype and prestige class requirements'),
@@ -1413,7 +1462,9 @@ function drawSheet() {
     zone('over', 'across'),
     h('div', { class: 'columns' }, zone('left'), zone('right')),
     zone('across', 'across'),
-    h('div', { class: 'columns' }, zone('left2'), zone('right2'))));
+    h('div', { class: 'columns' }, zone('left2'), zone('right2')),
+    h('div', { id: 'away', hidden: true })),
+    h('p', { id: 'put-away' }));
   arrange();
   $('#planner').scrollTop = planY;
   scrollTo(0, y);
@@ -1424,8 +1475,9 @@ let openedToPrint = [];
 window.addEventListener('beforeprint', () => {
   openedToPrint = [...main.querySelectorAll('details[data-print]:not([open])')];
   for (const d of openedToPrint) d.open = true;
+  if (sheet && view !== 'all') arrange(newLayout()); // paper always gets the whole sheet
 });
-window.addEventListener('afterprint', () => { for (const d of openedToPrint) d.open = false; openedToPrint = []; });
+window.addEventListener('afterprint', () => { for (const d of openedToPrint) d.open = false; openedToPrint = []; if (sheet && view !== 'all') arrange(); });
 
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && sheet) {

@@ -14,12 +14,34 @@ export const SECTIONS = Object.values(START).flat();
 const OTHER = { left: 'right', right: 'left', left2: 'right2', right2: 'left2' };
 const copy = (zones) => Object.fromEntries(ZONES.map((z) => [z, [...zones[z]]]));
 
-export const newLayout = () => ({ zones: copy(START), folded: {} });
+// Views for what is happening in the game. Each has its own arrangement, and a section it does not list is put away.
+// The first one shows everything.
+export const VIEWS = {
+  all: { name: 'All information', zones: START },
+  combat: { name: 'Combat', folded: { top: true }, zones: {
+    left: ['health', 'equipment'], right: ['combat', 'abilities'], across: ['force'], left2: ['feats', 'ailments'], right2: ['class-abilities', 'features', 'gear'] } },
+  roleplay: { name: 'Roleplay', zones: {
+    over: ['droid'], left: ['abilities', 'languages', 'factions'], right: ['skills'], across: ['force'], left2: ['gear', 'notes'], right2: ['class-abilities', 'features'] } },
+  travel: { name: 'Traveling', folded: { top: true }, zones: {
+    over: ['craft'], left: ['skills'], right: ['health', 'gear', 'languages', 'notes'] } },
+  rest: { name: 'Resting', folded: { top: true }, zones: {
+    left: ['health', 'ailments', 'cybernetics', 'gear'], right: ['abilities', 'skills'], left2: ['class-abilities'], right2: ['notes'] } },
+};
+
+const empty = () => Object.fromEntries(ZONES.map((z) => [z, []]));
+export const newLayout = (view = 'all') => ({ zones: copy({ ...empty(), ...VIEWS[view].zones }), folded: { ...VIEWS[view].folded } });
+export const putAway = (layout) => SECTIONS.filter((id) => !zoneOf(layout, id));
+
+// Shows exactly these sections. The ones already there keep their place, and new ones go where they usually are.
+export function choose(layout, ids) {
+  const zones = Object.fromEntries(ZONES.map((z) => [z, layout.zones[z].filter((id) => ids.includes(id))]));
+  return readLayout({ zones, folded: layout.folded }, ids);
+}
 export const zoneOf = (layout, id) => ZONES.find((z) => layout.zones[z].includes(id));
 
-// Reads a stored layout. Unknown or repeated sections are dropped, and missing ones go to their usual place.
-export function readLayout(saved) {
-  const out = { zones: Object.fromEntries(ZONES.map((z) => [z, []])), folded: {} };
+// Reads a stored layout. Unknown or repeated sections are dropped, and missing ones that must be there go to their usual place.
+export function readLayout(saved, needed = SECTIONS) {
+  const out = { zones: empty(), folded: {} };
   const seen = new Set();
   for (const z of ZONES) {
     for (const id of Array.isArray(saved?.zones?.[z]) ? saved.zones[z] : []) {
@@ -29,7 +51,7 @@ export function readLayout(saved) {
     }
   }
   for (const z of ZONES) {
-    for (const id of START[z].filter((x) => !seen.has(x)).reverse()) {
+    for (const id of START[z].filter((x) => needed.includes(x) && !seen.has(x)).reverse()) {
       const after = START[z].slice(START[z].indexOf(id) + 1);
       const i = out.zones[z].findIndex((x) => after.includes(x));
       out.zones[z].splice(i < 0 ? out.zones[z].length : i, 0, id);
