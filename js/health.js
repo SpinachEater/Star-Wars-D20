@@ -1,6 +1,7 @@
 // Damage, rest and what state the character is in (chapter eight).
 import { num, calculate } from './rules.js';
 import { SPECIES_TRAITS } from './data.js';
+import { healAilments } from './ailments.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
@@ -32,9 +33,10 @@ export function takeDamage(c, amount, { critical = false, ignoreArmor = false } 
 export function rest(c, hours) {
   const next = clone(c);
   const out = calculate(c);
-  const speed = SPECIES_TRAITS[c.species]?.fastHeal ? 2 : 1;
+  const speed = SPECIES_TRAITS[c.species]?.fastHeal || c.cybernetics.some((x) => x.base === 'Body repair weave') ? 2 : 1;
   const time = Math.max(0, num(hours));
   if (num(c.wounds.current) < 0) return { data: next, vitality: 0, wounds: 0 }; // needs treatment first
+  next.ailments = healAilments(c.ailments, Math.floor(time / 24));
   const heal = (now, top, by) => Math.max(now, Math.min(top, now + by));
   next.vitality.current = heal(num(c.vitality.current), out.vitality, Math.floor(time) * out.level * speed);
   next.wounds.current = heal(num(c.wounds.current), out.wounds, Math.floor(time / 24) * speed);

@@ -4,6 +4,8 @@ import * as R from '../js/rules.js';
 import { customLimits, customWork } from '../js/armory.js';
 import { startingCredits, GEAR, findGear } from '../js/gear.js';
 import { CYBER, partCost } from '../js/cyber.js';
+import * as A from '../js/ailments.js';
+import * as Fac from '../js/factions.js';
 import * as L from '../js/levels.js';
 import * as H from '../js/health.js';
 import * as F from '../js/fight.js';
@@ -1059,4 +1061,57 @@ test('cybernetics: bonuses, side effects, speed and price', () => {
   c.house = true;
   assert.ok(R.calculate(c).notes.some((n) => /house rules allow 1/.test(n)));
   assert.equal(new Set(CYBER.map((x) => x.name)).size, CYBER.length);
+});
+
+// ---------- combat options, ailments, factions ----------
+
+test('round: aiming steadies the shot, suppression fire and pulled blows', () => {
+  const c = armed('Blaster rifle', { classes: [{ name: 'Soldier', level: 6 }] });
+  const go = (f) => F.attackRound(c, R.calculate(c), { ...F.newFight(), ...f });
+  assert.equal(go({ distance: 65 }).lines[0].text, '+2/\u22123');
+  assert.equal(go({ distance: 65, aimed: true }).lines[0].text, '+2');
+  assert.equal(go({ distance: 65, aimed: true, prone: true, support: 'improvised' }).lines[0].text, '+5');
+  assert.equal(go({ distance: 65, aimed: true, prone: true, support: 'fixed' }).lines[0].text, '+6');
+  assert.equal(go({ distance: 65, prone: true }).lines[0].text, '+2/\u22123');
+  assert.match(go({ stance: 'suppress' }).notes.join(), /Defense 10/);
+  c.weapons = [{ ...R.fillWeapon('Knife'), attack: '', bonus: 0, prof: '' }];
+  assert.equal(go({ pull: true }).lines[0].text, '+2/\u22123');
+  assert.match(go({ aimed: true }).notes.join(), /only aim a ranged/);
+});
+
+test('ailments: lost ability points lower the totals and come back with rest', () => {
+  const c = hero({ classes: [{ name: 'Scout', level: 7 }] });
+  c.abilities.con.score = 16;
+  c.vitality.max = 60;
+  c.ailments = [{ ...A.newAilment('Deadly poison'), con: 3 }];
+  const out = R.calculate(c);
+  assert.deepEqual([out.ability.con.score, out.wounds, out.vitality], [13, 13, 46]);
+  let next = H.rest(c, 48).data;
+  assert.equal(next.ailments[0].con, 1);
+  c.ailments[0].permanent = true;
+  assert.equal(H.rest(c, 48).data.ailments[0].con, 3);
+  c.ailments = [{ ...A.newAilment('Radiation, mild'), str: 2 }];
+  assert.equal(H.rest(c, 48).data.ailments[0].str, 1);
+  c.ailments[0].con = 20;
+  assert.ok(R.calculate(c).notes.some((n) => /dead/.test(n)));
+});
+
+test('ailments: lost limbs follow the two tables', () => {
+  assert.deepEqual(A.lostLimb(8, 15, 4), { limb: 'primary arm', point: 'wrist', part: 'Baseline hand' });
+  assert.deepEqual(A.lostLimb(9, 15, 5), { limb: 'off-hand arm', point: 'elbow', part: 'Baseline forearm' });
+  assert.deepEqual(A.lostLimb(15, 18, 15), { limb: 'leg', point: 'hip', part: 'Baseline leg' });
+  assert.deepEqual([A.saveChance(5, 15), A.saveChance(30, 10), A.saveChance(0, 30)], [55, 95, 5]);
+  for (const x of Object.values(A.HAZARDS).flat()) assert.doesNotMatch(A.describeHazard(x), /undefined|NaN/, x.name);
+});
+
+test('factions: joining, leaving, neglect and the feats that need them', () => {
+  const list = [{ name: 'Hutt Criminal Syndicate', sympathy: 5, joined: false }, { name: 'Rebel Alliance', sympathy: 4, joined: false }, { name: 'Galactic Empire', sympathy: 0, joined: false }];
+  assert.deepEqual(Fac.neglect(list), { dc: 15, top: 'Hutt Criminal Syndicate', roll: ['Rebel Alliance'] });
+  const inside = Fac.join(list, 1);
+  assert.deepEqual(inside.map((r) => [r.sympathy, r.joined]), [[4, false], [5, true], [0, false]]);
+  assert.deepEqual(Fac.leave(inside, 1)[1], { name: 'Rebel Alliance', sympathy: 4, joined: false });
+  assert.equal(Fac.leave([{ name: 'Hutt Criminal Syndicate', sympathy: 5, joined: true }], 0)[0].sympathy, 2);
+  for (const [name, x] of Object.entries(EXTRA_FEATS)) {
+    for (const n of [x.needs?.joined, x.needs?.sympathy?.[0]]) if (n) assert.ok(Fac.FACTIONS[n], `${name}: ${n}`);
+  }
 });

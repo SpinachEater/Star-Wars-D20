@@ -605,6 +605,8 @@ export function setHouse(c, on) {
 }
 
 // Everything on the sheet that is worked out rather than typed in.
+const ABILITY_ZERO = { str: 'Strength 0: you cannot move.', dex: 'Dexterity 0: you cannot move.', con: 'Constitution 0: the character is dead.', int: 'Intelligence 0: you are in a coma.', wis: 'Wisdom 0: you are in a deep sleep.', cha: 'Charisma 0: you are in a stupor.' };
+
 export function calculate(c) {
   const out = { ability: {}, notes: [] };
   const traits = SPECIES_TRAITS[c.species] || null;
@@ -659,8 +661,10 @@ export function calculate(c) {
     const a = c.abilities[k];
     const base = num(a.score) + (adjust[k] || 0);
     const tired = c.fatigued && (k === 'str' || k === 'dex') ? -2 : 0;
-    const score = (filled(a.temp) ? num(a.temp) : base) + tired;
-    out.ability[k] = { base, adjust: adjust[k] || 0, tired, score, mod: abilityMod(score), baseMod: abilityMod(base), tempMod: filled(a.temp) || tired ? abilityMod(score) : null };
+    const loss = c.ailments.reduce((t, x) => t + num(x[k]), 0); // poison, disease, implants
+    const score = Math.max(0, (filled(a.temp) ? num(a.temp) : base) + tired - loss);
+    if (loss && !score) out.notes.push(`${ABILITY_ZERO[k]}`);
+    out.ability[k] = { loss, base, adjust: adjust[k] || 0, tired, score, mod: abilityMod(score), baseMod: abilityMod(base), tempMod: filled(a.temp) || tired || loss ? abilityMod(score) : null };
   }
   const mod = (k) => (k ? out.ability[k].mod : 0);
   const size = SIZES[c.size] ?? 0;
@@ -730,7 +734,10 @@ export function calculate(c) {
   out.dexDef = dexDef;
   out.defense = 10 + out.classDef + dexDef + size + bonus.defense.total + num(c.defenseMisc);
   out.initiative = mod('dex') + bonus.init.total + num(c.initiativeMisc);
-  out.vitality = num(c.vitality.max) + bonus.vitality.total;
+  // Lost Constitution also takes vitality: 1 per level for each point the modifier falls.
+  const con = out.ability.con;
+  out.vitalityLoss = con.loss ? out.level * (abilityMod(con.score + con.loss) - con.mod) : 0;
+  out.vitality = Math.max(0, num(c.vitality.max) + bonus.vitality.total - out.vitalityLoss);
   out.wounds = out.ability.con.score + bonus.wounds.total + num(c.wounds.misc);
 
   out.saves = {
@@ -848,6 +855,7 @@ export function newCharacter(name = '') {
     forceSkills: FORCE_SKILLS.map((s) => skillRow(s.name)),
     tradition: '', // Force tradition
     factions: [], // [{name, sympathy, joined}]
+    ailments: [], // [{name, str, dex, con, int, wis, cha, permanent, notes}] ability points lost
     cybernetics: [], // [{base, name, duplicate, shielded, side}]
     oldRepublic: false, // before the Empire, which changes starting credits
     gear: [], credits: 0, languages: [], features: '', notes: '',

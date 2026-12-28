@@ -6,6 +6,8 @@ import * as Health from './health.js';
 import { attackRound, newFight } from './fight.js';
 import * as Force from './force.js';
 import { WEAPON_MODS, ARMOR_MODS, SIGHTS, customLimits, customWork, countMods, modCritical, modRange, modWeight, modOf } from './armory.js';
+import { HAZARDS, describeHazard, findHazard, lostLimb, newAilment, saveChance } from './ailments.js';
+import { FACTIONS, MOST, join, leave as leaveFaction, neglect } from './factions.js';
 import { GEAR, findGear, startingCredits } from './gear.js';
 import { CYBER, findCyber, partCost } from './cyber.js';
 import { connect, Conflict } from './store.js';
@@ -593,10 +595,80 @@ function damageBox() {
       h('input', { type: 'number', min: 0, 'aria-label': 'Hours of rest', value: hit.hours, oninput: (e) => { hit.hours = e.target.value; } }),
       h('button', { type: 'button', onclick: () => {
         const res = Health.rest(sheet.data, hit.hours);
-        hit.said = R.num(sheet.data.wounds.current) < 0 ? 'Below 0 wounds, rest is not enough: this needs Treat Injury or Heal Another.' : `Recovered ${res.vitality} vitality and ${res.wounds} wound points.`;
+        hit.said = R.num(sheet.data.wounds.current) < 0 ? 'Below 0 wounds, rest is not enough: this needs Treat Injury or Heal Another.' : `Recovered ${res.vitality} vitality and ${res.wounds} wound points${JSON.stringify(res.data.ailments) === JSON.stringify(sheet.data.ailments) ? '' : ', and some lost ability points'}.`;
         update(res.data);
       } }, 'Rest for these hours')),
     hit.said && h('p', { class: 'hint', id: 'said', role: 'status' }, hit.said));
+}
+
+// Lost limbs, poison, disease and radiation: what they do, and the ability points they took.
+const harm = { hazard: '', limb: '', point: '', damage: '' };
+function ailments() {
+  const c = sheet.data;
+  const put = (row) => { c.ailments.push(row); drawSheet(); changed(); };
+  const said = live(h('div', { id: 'hazard', role: 'status' }), (el, x) => {
+    const z = findHazard(harm.hazard);
+    if (!z) { el.replaceChildren(); return; }
+    const chance = saveChance(x.saves.fort.total, z.dc);
+    el.replaceChildren(h('p', {}, describeHazard(z)), h('p', { class: 'hint' }, `Your Fortitude is ${R.signed(x.saves.fort.total)}: ${chance}% to make the save. ${z.book}.`));
+  });
+  const limb = h('p', { id: 'limb', role: 'status' });
+  let found = null;
+  const box = (key, label) => h('input', { type: 'number', min: 0, 'aria-label': label, placeholder: label, value: harm[key], oninput: (e) => { harm[key] = e.target.value; look(); } });
+  const keep = h('button', { type: 'button', onclick: () => { if (found) put(newAilment(`Lost ${found.limb} at the ${found.point}`, `Replacement: ${found.part.toLowerCase()} or better`)); } }, 'Add this loss');
+  const look = () => {
+    found = harm.limb && harm.point ? lostLimb(harm.limb, harm.point, harm.damage) : null;
+    keep.hidden = !found;
+    limb.textContent = found ? `The ${found.limb} is cut at the ${found.point}. A ${found.part.toLowerCase()} or better replaces it.` : '';
+  };
+  look();
+  return panel('Injuries, poison and disease', 'ailments',
+    c.ailments.map((row, i) => h('div', { class: 'item' }, removeButton('ailments', i, 'ailment'),
+      labelled('What', field(`ailments.${i}.name`), 'wide'), labelled('Notes', field(`ailments.${i}.notes`), 'wide'),
+      R.ABILITIES.map(([k]) => labelled(`${k.toUpperCase()} lost`, number(`ailments.${i}.${k}`, `${row.name || 'Ailment'}: ${k} lost`, { min: 0 }))),
+      labelled('Permanent', field(`ailments.${i}.permanent`, { type: 'check' })))),
+    h('div', { class: 'row' }, h('select', { 'aria-label': 'Poison, disease or radiation', onchange: (e) => { harm.hazard = e.target.value; for (const p of painters) p(); } }, h('option', { value: '' }, 'Look up a poison, disease…'),
+      Object.entries(HAZARDS).map(([g, l]) => h('optgroup', { label: g }, l.map((x) => h('option', { value: x.name, selected: x.name === harm.hazard }, x.name))))),
+    h('button', { type: 'button', onclick: () => put(newAilment(harm.hazard)) }, 'Add to sheet')), said,
+    h('details', { open: !!harm.limb }, h('summary', {}, 'Lost limb (optional rule)'),
+      h('p', { class: 'hint' }, 'When the roll that confirms a critical hit is also in the weapon’s critical range, a limb is lost. Roll 1d20 for the limb and 1d20 for the place.'),
+      h('div', { class: 'row' }, box('limb', 'Limb d20'), box('point', 'Place d20'), box('damage', 'Damage')), limb, keep),
+    c.ailments.length > 0 && h('p', { class: 'hint' }, 'Lost points lower the ability at once. A full day of rest gives back 1 point each, or 1 per two days after radiation, unless the loss is permanent.'));
+}
+
+function factions() {
+  const c = sheet.data;
+  const set = (list) => { c.factions = list; drawSheet(); changed(); };
+  const free = Object.keys(FACTIONS).filter((n) => !c.factions.some((r) => r.name === n));
+  return panel('Factions', 'factions',
+    c.factions.map((r, i) => {
+      const info = FACTIONS[r.name];
+      return h('div', { class: 'item' }, removeButton('factions', i, 'faction'),
+        labelled('Faction', info ? h('output', {}, r.name) : field(`factions.${i}.name`), 'wide'),
+        labelled('Sympathy, 0 to 5', number(`factions.${i}.sympathy`, `${r.name}: sympathy`, { min: 0, max: MOST })),
+        labelled(r.joined ? 'Member' : 'Not a member', h('button', { type: 'button', onclick: () => set(r.joined ? leaveFaction(c.factions, i) : join(c.factions, i)), disabled: !r.joined && c.factions.some((x) => x.joined) }, r.joined ? 'Leave' : 'Join')),
+        live(h('p', { class: 'hint' }), (el, x) => {
+          const row = sheet.data.factions[i];
+          if (!row) return;
+          const total = x.rep + R.num(row.sympathy);
+          const bad = x.feats.some((f) => f.name === 'Infamy');
+          el.textContent = `With them: ${R.signed(total)} on Bluff, Diplomacy, Entertain and Gather Information (reputation and sympathy), ${R.signed(bad ? total : Math.floor(total / 2))} on Intimidate.`;
+        }),
+        info && live(h('p', { class: 'hint' }), (el) => {
+          const row = sheet.data.factions[i];
+          if (!row) return;
+          const missing = !row.joined && R.num(row.sympathy) < info.need;
+          el.textContent = [row.joined ? `Leaving would leave you with sympathy ${info.leave(R.num(row.sympathy))}. ${info.left}` : `To join: ${[info.need && `sympathy +${info.need}${missing ? ' (not yet)' : ''}`, info.join].filter(Boolean).join('. ')}.`,
+            info.friends && `Allies: ${info.friends}.`, info.foes && `Against: ${info.foes}.`, `Hero’s Guide, page ${info.page}.`].filter(Boolean).join(' ');
+        }));
+    }),
+    h('select', { 'aria-label': 'Add a faction', class: 'add', onchange: (e) => set([...c.factions, { name: e.target.value === '*' ? '' : e.target.value, sympathy: 0, joined: false }]) }, h('option', { value: '' }, 'Add a faction…'), free.map((n) => h('option', { value: n }, n)), h('option', { value: '*' }, 'Another faction')),
+    c.factions.length > 0 && h('p', { class: 'hint' }, 'You gain 1 sympathy after each adventure, for a faction you worked well with, and lose 1 for working against one. Joining adds 1 there and takes 1 from all the others.'),
+    live(h('p', { class: 'hint', id: 'neglect' }), (el) => {
+      const n = neglect(sheet.data.factions);
+      el.hidden = !n;
+      if (n) el.textContent = `After gaining a level, roll 1d20 + sympathy against DC ${n.dc} for ${n.roll.join(', ')}. A failure costs 1 point there. ${n.top} is safe.`;
+    }));
 }
 
 function health() {
@@ -647,15 +719,18 @@ function attackOptions() {
     options.map(([v, t]) => h('option', { value: String(v), selected: v === fight[key] }, t))));
   const box = (key, label) => h('label', { class: 'inline' }, h('input', { type: 'checkbox', checked: fight[key], onchange: (e) => { fight[key] = e.target.checked; paint(); } }), ` ${label}`);
   const amount = (key, label) => labelled(label, h('input', { type: 'number', min: 0, 'aria-label': label, value: fight[key], oninput: (e) => { fight[key] = e.target.value; paint(); } }));
+  const ranged = known.some(([i]) => calc.weapons[i].kind === 'ranged');
   return h('div', { class: 'fight' }, h('h3', {}, 'This round'),
     h('div', { class: 'grid' },
       pick('weapon', 'Main weapon', known),
       pick('other', 'Second weapon', [['', 'None'], ['double', 'Other end of a double weapon'], ...known]),
-      pick('stance', 'Stance', [['', 'Normal'], ['defensive', 'Fight defensively'], ['total', 'Total defense'], ['charge', 'Charge']]),
+      pick('stance', 'Stance', [['', 'Normal'], ['defensive', 'Fight defensively'], ['total', 'Total defense'], ['charge', 'Charge'], ['suppress', 'Suppression fire']]),
       pick('shots', 'Shooting', [['', 'Normal'], ['multi', 'Multifire'], ['auto', 'Autofire'], ['rapid', 'Rapid Shot']]),
       amount('distance', 'Distance (m)'),
       live(h('div', {}, amount('expertise', 'Combat Expertise')), (el, c) => { el.hidden = !c.feats.some((f) => f.name === 'Combat Expertise'); }),
       live(h('div', {}, amount('power', 'Power Attack')), (el, c) => { el.hidden = !c.feats.some((f) => f.name === 'Power Attack'); })),
+    ranged && [box('aimed', 'Aimed first'), box('kneel', 'Kneeling'), h('div', { class: 'grid' }, pick('support', 'Weapon rests on (after aiming)', [['', 'Nothing'], ['improvised', 'A wall, crate or tree'], ['fixed', 'A bipod, tripod or mount']]))],
+    live(h('span', {}, box('pull', 'Pull the blow')), (el, c) => { el.hidden = c.weapons[fight.weapon]?.kind !== 'melee'; }),
     box('flanking', 'Flanking'), box('higher', 'Higher ground'), box('prone', 'You are prone'), has('Dodge') && box('dodge', 'Facing your Dodge opponent'),
     live(h('div', { id: 'round', role: 'status' }), (el, c) => {
       const r = attackRound(sheet.data, c, fight);
@@ -925,7 +1000,7 @@ function cybernetics() {
       const y = x.cyber;
       el.hidden = !y.count;
       el.textContent = y.count ? [`${y.count} part${y.count > 1 ? 's' : ''}${y.limit === null ? '' : ` of ${y.limit} allowed`}`, `${R.signed(y.forceDice)} on Force dice results, never below 1`,
-        y.shielded ? 'DR 15 against ion weapons and +4 Fortitude against ion stun' : 'open to ion weapons, unless every part is shielded'].join('. ').concat('. When the surgery fails, tick the side effect. When it fails by 10 or more, the body rejects the part. Ability damage goes in the Now box of that ability.') : '';
+        y.shielded ? 'DR 15 against ion weapons and +4 Fortitude against ion stun' : 'Open to ion weapons, unless every part is shielded'].join('. ').concat('. When the surgery fails, tick the side effect. When it fails by 10 or more, the body rejects the part. Ability damage goes under Injuries, poison and disease.') : '';
     }),
     addButton('cybernetics', () => ({ base: '', name: '', duplicate: false, shielded: false, side: false }), 'Add part'));
 }
@@ -985,11 +1060,11 @@ function drawSheet() {
   const form = h('fieldset', { class: 'sheet', disabled: !!sheet.viewing },
     identity(),
     h('div', { class: 'columns' },
-      h('div', { class: 'col' }, classes(), abilities(), health(), combat(), equipment()),
+      h('div', { class: 'col' }, classes(), abilities(), health(), combat(), ailments(), equipment()),
       h('div', { class: 'col' }, skillTable('skills', 'Skills', false))),
     force,
     h('div', { class: 'columns' },
-      h('div', { class: 'col' }, feats('feats', 'Feats', R.FEATS), languages()),
+      h('div', { class: 'col' }, feats('feats', 'Feats', R.FEATS), factions(), languages()),
       h('div', { class: 'col' }, gear(), cybernetics(),
         classAbilities(),
         panel('Class features and species traits', 'text', field('features', { type: 'area', label: 'Class features and species traits', rows: 6 })),

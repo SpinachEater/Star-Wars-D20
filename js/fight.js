@@ -7,7 +7,7 @@ export function twoWeaponPenalty(light, ambidexterity, twoWeapon) {
   return [-6 + (light ? 2 : 0) + (twoWeapon ? 2 : 0), -10 + (light ? 2 : 0) + (ambidexterity ? 4 : 0) + (twoWeapon ? 2 : 0)];
 }
 
-export const newFight = () => ({ weapon: 0, other: '', stance: '', shots: '', distance: '', expertise: '', power: '', flanking: false, higher: false, prone: false, dodge: false });
+export const newFight = () => ({ weapon: 0, other: '', stance: '', shots: '', distance: '', expertise: '', power: '', flanking: false, higher: false, prone: false, dodge: false, aimed: false, kneel: false, support: '', pull: false });
 
 // f is what newFight() returns with the choices filled in. Returns {lines: [{name, text, damage}], defense, why, defenseWhy, notes}.
 export function attackRound(c, out, f) {
@@ -38,6 +38,20 @@ export function attackRound(c, out, f) {
     if (!melee) notes.push('A charge is meant for a melee attack.');
   }
 
+  // Hero's Guide, pages 133 to 134.
+  const suppress = f.stance === 'suppress';
+  if (suppress) {
+    if (melee) notes.push('Suppression fire needs a ranged weapon.');
+    else if (!w.info?.fire) notes.push('Suppression fire needs a weapon with multifire or autofire.');
+    single = true;
+    notes.push('A full-round action that provokes. Roll against Defense 10 for an area of 4 m by 4 m. On a hit you threaten that area: you get attacks of opportunity there, also against anyone who attacks from it, and they take \u22121 on attacks.');
+  }
+  if (f.aimed) {
+    if (w.kind !== 'ranged') notes.push('You can only aim a ranged weapon that is not thrown.');
+    else { single = true; notes.push('After a full round of aiming and a ranged touch attack that hits, the target loses its Dexterity bonus against this one attack, unless it moved more than 2 m or has uncanny dodge. While aiming you lose your own Dexterity and dodge bonuses.'); }
+  }
+  if (melee && f.pull) { all += plus(why, -4, 'pulling the blow'); notes.push('Choose: damage to vitality only, or half damage.'); }
+
   if (f.shots === 'rapid') {
     all += plus(why, -2 + modOf(row, 'rapid'), 'Rapid Shot'); extra += 1;
     if (!has('Rapid Shot')) notes.push('Rapid Shot is not among your feats.');
@@ -67,7 +81,10 @@ export function attackRound(c, out, f) {
       const steps = Math.max(0, Math.floor(metres / zoom / step) - (row.sight === 'ranging' ? 2 : 0));
       const max = w.kind === 'thrown' ? 5 : 10;
       if (metres > step * max) notes.push(`Out of range: this weapon reaches ${step * max} m.`);
-      all += plus(why, (w.info?.fall || -2) * steps, `range (${metres} m)`);
+      // Lying down, kneeling and a support take away part of the range penalty after aiming.
+      const lost = -(w.info?.fall || -2) * steps;
+      const steady = f.aimed && w.kind === 'ranged' && w.info?.group !== 'primitive weapons' ? (f.prone ? 2 : f.kneel ? 1 : 0) + ({ improvised: 1, fixed: 2 }[f.support] || 0) : 0;
+      all += plus(why, -Math.max(0, lost - steady), `range (${metres} m)${steady && lost ? ', steadied' : ''}`);
       if (zoom > 1) { notes.push(`${SIGHTS[row.sight][0]}: ${SIGHTS[row.sight][3]}`); }
     }
     if (row.sight === 'imager' && w.info?.group === 'blaster rifles' && metres <= 50) { first += 1; notes.push('Target imager: +1 on the first shot, counted in the first number.'); }
