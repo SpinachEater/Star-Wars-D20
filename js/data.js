@@ -125,6 +125,7 @@ export const WEAPONS = [
   w('Longsword', 150, '1d8', '20', '', 2, 0, 'Slashing', 'Medium', EXOTIC, M),
   w('Mace, light', 50, '1d6', '20', '', 2.5, 0, 'Bludgeoning', 'Small', SIMPLE, M),
   w('Quarterstaff', 65, '1d6/1d6', '20', '', 1.8, 0, 'Bludgeoning', 'Large', SIMPLE, M, { double: true }),
+  w('Sith sword', 6000, '2d6', '19\u201320', '', 6.5, 0, 'Slashing', 'Large', EXOTIC, M),
   w('Spear', 60, '1d8', '20', '4 m', 1.5, 0, 'Piercing', 'Medium', PRIM, M),
   w('Stun baton', 500, '', '', '', 1.8, 15, 'Bludgeoning', 'Medium', SIMPLE, M),
   w('Vibro-ax', 500, '2d10', '20', '', 2, 0, 'Slashing', 'Large', VIBRO, M),
@@ -169,3 +170,104 @@ export const ARMOR = [ // speed: [for base 10 m, for base 6 m]
   ar('Stormtrooper armor', 'Powered', 8000, 5, 2, -2, [8, 4], 16),
   ar('Battleframe', 'Powered', 12000, 3, 0, -8, [6, 2], 20),
 ];
+
+// ---------- prestige classes (chapter twelve and the revised Dark Side update) ----------
+
+const TEN = Array.from({ length: 10 }, (_, i) => i + 1);
+const BEST = TEN;
+const MIDDLE = TEN.map((l) => Math.floor((l * 3) / 4));
+const STRONG = TEN.map((l) => 2 + Math.floor(l / 2));
+const EVEN = [1, 2, 2, 2, 3, 3, 4, 4, 4, 5];
+const WEAK = TEN.map((l) => Math.floor(l / 3));
+const STEADY = [1, 2, 2, 3, 3, 4, 4, 5, 5, 6];
+const LORD = [2, 2, 3, 3, 4, 4, 5, 5, 6, 6];
+const REP_FAST = [1, 2, 2, 3, 4, 4, 5, 6, 6, 7];
+const REP_HALF = [0, 1, 1, 2, 2, 3, 3, 4, 4, 5];
+const REP_HALF_UP = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5];
+const REP_THIRD = [0, 1, 1, 1, 2, 2, 2, 3, 3, 3];
+const REP_LATE = [0, 0, 1, 1, 1, 2, 2, 2, 3, 3];
+const BONUS = 'Bonus feat', TRAIN = 'Force training (Alter, Control or Sense)', EMPH = 'Skill Emphasis', KNIGHT = 'Knight feat';
+const due = (kind, ...levels) => levels.map((l) => [l, kind]);
+const list = (text) => text.split(', ');
+
+// saves: [fort, ref, will]. gives: feats received at a level. due: feats to choose at a level.
+// needs: bab, rep, dsp, skills, feats, any (one of), jedi (levels), darkRanks, gm (for the GM to judge).
+const pc = (die, points, bab, saves, def, rep, skills, needs, more = {}) => ({
+  prestige: true, die, points, bab, fort: saves[0], ref: saves[1], will: saves[2], def, rep, skills: list(skills), needs, gives: [], due: [], ...more,
+});
+const at1 = (...feats) => feats.map((f) => [1, f]);
+const FORCE = { force: true };
+const JEDI = { force: true, jedi: true };
+
+export const PRESTIGE = {
+  'Bounty Hunter': pc('d10', 6, BEST, [EVEN, EVEN, EVEN], EVEN, REP_FAST,
+    'Bluff, Climb, Computer Use, Craft, Demolitions, Disguise, Forgery, Gather Information, Hide, Intimidate, Jump, Knowledge, Listen, Move Silently, Profession, Search, Sense Motive, Spot, Survival',
+    { bab: 6, skills: { 'Gather Information': 5, Intimidate: 5, 'Move Silently': 5 }, feats: ['Track'] },
+    { gives: at1(...wgp('blaster pistols', 'blaster rifles')) }),
+  'Crime Lord': pc('d6', 6, [0, 1, 1, 2, 2, 3, 3, 4, 4, 5], [WEAK, EVEN, STRONG], EVEN, REP_FAST,
+    'Appraise, Bluff, Computer Use, Craft, Diplomacy, Forgery, Gamble, Gather Information, Intimidate, Knowledge, Profession, Read/Write Language, Sense Motive, Speak Language',
+    { skills: { Bluff: 8, Diplomacy: 8, 'Gather Information': 8, 'Sense Motive': 6 }, rep: 2, feats: ['Infamy'] },
+    { gives: at1(...wgp('blaster pistols')) }),
+  'Elite Trooper': pc('d10', 6, BEST, [STRONG, EVEN, EVEN], EVEN, REP_HALF,
+    'Climb, Computer Use, Demolitions, Hide, Intimidate, Jump, Knowledge, Listen, Move Silently, Sense Motive, Spot, Treat Injury',
+    { bab: 6, feats: ['Dodge', 'Point Blank Shot', 'Precise Shot'] },
+    { gives: at1('Armor Proficiency (light)', 'Armor Proficiency (medium)', 'Armor Proficiency (heavy)', ...wgp('blaster pistols', 'blaster rifles', 'heavy weapons', 'vibro weapons')), due: due('Weapon Focus', 2) }),
+  Officer: pc('d8', 6, MIDDLE, [EVEN, EVEN, EVEN], EVEN, REP_HALF_UP,
+    'Bluff, Computer Use, Craft, Diplomacy, Gather Information, Intimidate, Knowledge, Read/Write Language, Sense Motive, Speak Language',
+    { bab: 4, skills: { Diplomacy: 6 }, rep: 2, gm: ['Belongs to an organization with a military structure'] },
+    { gives: at1(...wgp('blaster pistols', 'blaster rifles')), due: due(BONUS, 4, 8) }),
+  'Starship Ace': pc('d8', 4, MIDDLE, [EVEN, STRONG, EVEN], STEADY, REP_THIRD,
+    'Astrogate, Computer Use, Knowledge, Pilot, Profession, Repair, Spot',
+    { bab: 6, skills: { Pilot: 9 }, feats: ['Starship Dodge', 'Starship Operation'] },
+    { gives: at1(...wgp('blaster pistols')) }),
+  'Jedi Ace': pc('d8', 6, MIDDLE.slice(0, 5), [EVEN.slice(0, 5), STRONG.slice(0, 5), EVEN.slice(0, 5)], [1, 2, 2, 3, 3], [0, 1, 1, 2, 2],
+    'Astrogate, Computer Use, Knowledge, Pilot, Profession, Repair, Spot',
+    { bab: 4, skills: { Pilot: 6, 'See Force': 4 }, feats: ['Force-Sensitive'], jedi: 1 },
+    { ...JEDI, gives: at1('Starship Operation (starfighter)') }),
+  'Jedi Investigator': pc('d8', 6, MIDDLE.slice(0, 5), [EVEN.slice(0, 5), EVEN.slice(0, 5), EVEN.slice(0, 5)], [1, 2, 2, 2, 3], [0, 1, 1, 2, 2],
+    'Bluff, Climb, Computer Use, Craft, Diplomacy, Gather Information, Intimidate, Jump, Knowledge, Profession, Read/Write Language, Sense Motive, Speak Language, Spot',
+    { skills: { 'Enhance Senses': 4, 'Gather Information': 6, Search: 3, 'See Force': 4, 'Sense Motive': 6 }, feats: ['Alter', 'Control', 'Force-Sensitive', 'Sense'], jedi: 1 },
+    { ...JEDI, due: due(BONUS, 1), saber: [2] }),
+  'Jedi Master': pc('d8', 6, BEST, [STEADY, [1, 1, 2, 2, 3, 3, 4, 4, 5, 5], LORD], STEADY, REP_HALF_UP,
+    'Balance, Bluff, Climb, Computer Use, Craft, Diplomacy, Gather Information, Intimidate, Jump, Knowledge, Pilot, Profession, Sense Motive, Treat Injury, Tumble',
+    { skills: { 'See Force': 6 }, jedi: 7, otherForceRanks: 20, gm: ['Has trained a Padawan to Jedi Knight, or has 13 or more Jedi levels'] },
+    { ...JEDI, due: due(BONUS, 4, 8), saber: [2, 7, 9] }),
+  'Dark Side Devotee': pc('d8', 6, MIDDLE, [EVEN, EVEN, STRONG], [2, 3, 3, 3, 4, 4, 4, 5, 5, 5], REP_THIRD,
+    'Craft, Handle Animal, Hide, Knowledge, Listen, Move Silently, Profession, Sense Motive, Spot, Survival',
+    { bab: 2, skills: { Intimidate: 4 }, feats: ['Force-Sensitive'], dsp: 3 },
+    { ...FORCE, gives: at1(...wgp('blaster pistols')), due: [...due(TRAIN, 1, 3, 5), ...due(EMPH, 1, 4, 7, 10)] }),
+  'Dark Side Marauder': pc('d10', 4, BEST, [STRONG, STRONG, WEAK], EVEN, [0, 0, 1, 1, 2, 2, 3, 3, 4, 4],
+    'Balance, Climb, Craft, Intimidate, Jump, Knowledge, Profession, Survival, Swim, Tumble',
+    { bab: 1, skills: { Intimidate: 4 }, feats: ['Force-Sensitive', 'Power Attack'], dsp: 4 },
+    { ...FORCE, gives: at1('Armor Proficiency (light)', 'Rage', ...wgp('blaster pistols', 'blaster rifles', 'primitive weapons', 'vibro weapons')), due: [...due(TRAIN, 1, 3, 5), ...due(BONUS, 2, 4, 6, 8, 10)] }),
+  "Emperor's Hand": pc('d8', 8, MIDDLE, [WEAK, STRONG, WEAK], EVEN, [0, 0, 0, 1, 1, 1, 2, 2, 2, 2],
+    'Bluff, Computer Use, Craft, Demolitions, Disable Device, Disguise, Escape Artist, Gather Information, Hide, Intimidate, Knowledge, Listen, Move Silently, Pilot, Profession, Search, Sleight of Hand, Spot, Survival, Tumble',
+    { bab: 4, skills: { Bluff: 4, 'Disable Device': 4, 'Gather Information': 4, Hide: 4, 'Move Silently': 4, 'Sleight of Hand': 4, Survival: 4 }, feats: ['Alertness', 'Point Blank Shot', 'Force-Sensitive'], maxRep: 2, dsp: 2, gm: ['Chosen by the Emperor'] },
+    { ...FORCE, due: due(TRAIN, 1, 3, 5) }),
+  'Force Witch': pc('d8', 6, MIDDLE, [STEADY, EVEN, STRONG], EVEN, REP_LATE,
+    'Climb, Craft, Handle Animal, Hide, Intimidate, Knowledge, Listen, Move Silently, Profession, Ride, Spot, Survival',
+    { bab: 1, skills: { Intimidate: 2, 'Knowledge:local': 4, 'Move Object': 4, Fear: 4 }, feats: ['Force-Sensitive', 'Alter', 'Sense'], dsp: 4 },
+    { ...FORCE, gives: [[3, 'Control']] }),
+  'Imperial Inquisitor': pc('d10', 4, TEN.map((l) => l - 1), [STRONG, EVEN, STRONG], [2, 2, 3, 3, 3, 4, 4, 5, 5, 5], [0, 0, 1, 1, 1, 2, 2, 3, 3, 3],
+    'Bluff, Computer Use, Craft, Gather Information, Intimidate, Knowledge, Profession, Sense Motive, Survival, Tumble',
+    { bab: 4, skills: { Intimidate: 4, 'See Force': 4, Telepathy: 4, 'Drain Knowledge': 4, Fear: 4 }, feats: ['Force-Sensitive', 'Sense', 'Track'], rep: 2, tainted: true },
+    { ...FORCE, due: [...due(TRAIN, 1, 3), ...due(BONUS, 6, 10)], saber: [4, 8] }),
+  'Sith Acolyte': pc('d8', 6, [0, 1, 2, 2, 3, 4, 4, 5, 6, 6], [STRONG, EVEN, [2, 3, 4, 4, 5, 6, 6, 7, 8, 8]], EVEN, [0, 0, 0, 1, 1, 1, 2, 2, 2, 3],
+    'Bluff, Computer Use, Craft, Diplomacy, Gather Information, Intimidate, Knowledge, Profession, Read/Write Language, Sense Motive, Speak Language',
+    { bab: 3, skills: { 'Knowledge:sith': 6, 'Read/Write Language:sith': 1, 'See Force': 6 }, darkRanks: 6, feats: ['Force-Sensitive', 'Alter', 'Sense'], dsp: 4 },
+    { ...FORCE, gives: [[1, 'Sith Sorcery'], [3, 'Control']], due: [...due('Exotic Weapon Proficiency', 2), ...due(BONUS, 6, 8, 10)], saber: [4, 8] }),
+  'Sith Lord': pc('d10', 6, BEST, [STRONG, LORD, LORD], LORD, [1, 1, 1, 2, 2, 2, 3, 3, 3, 4],
+    'Bluff, Computer Use, Craft, Diplomacy, Gather Information, Intimidate, Knowledge, Profession, Read/Write Language, Sense Motive, Speak Language',
+    { bab: 6, skills: { Battlemind: 6, 'Knowledge:sith': 8, Intimidate: 8, 'Read/Write Language:sith': 1, 'Speak Language:sith': 1 }, darkRanks: 8, feats: ['Force-Sensitive', 'Alter', 'Control', 'Sense'], any: ['Exotic Weapon Proficiency (Sith sword)', 'Exotic Weapon Proficiency (lightsaber)', 'Exotic Weapon Proficiency (double lightsaber)'], rep: 3, dark: true },
+    { ...FORCE, due: due(BONUS, 3, 4, 6, 7, 9), saber: [2, 5, 9] }),
+  // The update leaves out the Sith warrior's vitality die; d10 is from the original sourcebook.
+  'Sith Warrior': pc('d10', 4, BEST, [STRONG, LORD, STEADY], [1, 1, 2, 2, 3, 3, 4, 4, 5, 5], REP_LATE,
+    'Climb, Computer Use, Craft, Intimidate, Jump, Knowledge, Profession, Swim, Tumble',
+    { bab: 4, skills: { Battlemind: 6, 'Knowledge:sith': 4, Intimidate: 6, 'Read/Write Language:sith': 1 }, darkRanks: 4, feats: ['Force-Sensitive', 'Alter', 'Control'], any: ['Exotic Weapon Proficiency (Sith sword)', 'Exotic Weapon Proficiency (lightsaber)'], rep: 1, dsp: 6 },
+    { ...FORCE, gives: [[3, 'Sense']], due: due(BONUS, 2, 4, 6, 8, 10), saber: [3, 6, 10] }),
+};
+
+// Skill points per level before Intelligence, for the ordinary classes
+export const CLASS_POINTS = {
+  Fringer: 6, Noble: 6, Scoundrel: 8, Scout: 6, Soldier: 4, 'Tech Specialist': 4, 'Force Adept': 6, 'Jedi Consular': 6, 'Jedi Guardian': 4,
+};

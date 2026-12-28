@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../js/rules.js';
-import { SPECIES_TRAITS, FEAT_BONUSES, CLASS_FEATS, WEAPONS, ARMOR, WEAPON_GROUPS } from '../js/data.js';
+import { SPECIES_TRAITS, FEAT_BONUSES, CLASS_FEATS, WEAPONS, ARMOR, WEAPON_GROUPS, PRESTIGE } from '../js/data.js';
 
 const hero = (over = {}) => ({ ...R.newCharacter('Test'), ...over });
 const withScores = (scores) => {
@@ -295,4 +295,67 @@ test('armor: filling in from the book', () => {
   assert.ok(R.calculate(c).notes.some((n) => n.includes('Armor Proficiency (heavy)')));
   c.feats = [feat('Armor Proficiency', 'heavy')];
   assert.ok(!R.calculate(c).notes.some((n) => n.includes('Armor Proficiency')));
+});
+
+// ---------- 4. prestige classes ----------
+
+test('prestige: tables are complete and every name is real', () => {
+  assert.equal(Object.keys(PRESTIGE).length, 16);
+  for (const [n, p] of Object.entries(PRESTIGE)) {
+    const levels = n === 'Jedi Ace' || n === 'Jedi Investigator' ? 5 : 10;
+    for (const k of ['bab', 'fort', 'ref', 'will', 'def', 'rep']) {
+      assert.equal(p[k].length, levels, `${n} ${k}`);
+      p[k].forEach((v, i) => assert.ok(i === 0 || (v - p[k][i - 1] >= 0 && v - p[k][i - 1] <= 1), `${n} ${k} ${i}`));
+    }
+    for (const s of p.skills) assert.ok(R.getSkill(s), `${n}: ${s}`);
+    for (const s of Object.keys(p.needs.skills || {})) assert.ok(R.getSkill(s.split(':')[0]) || R.getForceSkill(s), `${n}: ${s}`);
+    for (const f of [...(p.needs.feats || []), ...(p.needs.any || []), ...p.gives.map((g) => g[1])]) assert.ok([...R.FEATS, ...R.FORCE_FEATS].includes(R.readFeat(f).name), `${n}: ${f}`);
+  }
+});
+
+test('prestige: rows read off the books', () => {
+  const at = (name, level) => { const r = R.classRow({ name, level }); return [r.bab, r.fort, r.ref, r.will, r.def, r.rep]; };
+  assert.deepEqual(at('Jedi Master', 7), [7, 4, 4, 5, 4, 4]);
+  assert.deepEqual(at('Jedi Master', 10), [10, 6, 5, 6, 6, 5]);
+  assert.deepEqual(at("Emperor's Hand", 7), [5, 2, 5, 2, 4, 2]);
+  assert.deepEqual(at('Force Witch', 9), [6, 5, 4, 6, 4, 3]);
+  assert.deepEqual(at('Imperial Inquisitor', 6), [5, 5, 3, 5, 4, 2]);
+  assert.deepEqual(at('Sith Lord', 5), [5, 4, 4, 4, 4, 2]);
+  assert.deepEqual(at('Sith Warrior', 6), [6, 5, 4, 4, 3, 2]);
+});
+
+test('prestige: works with class skills, Defense, Force levels, feats and lightsabers', () => {
+  const c = hero({ classes: [{ name: 'Jedi Guardian', level: 7 }, { name: 'Jedi Master', level: 2 }] });
+  c.weapons = [R.fillWeapon('Lightsaber')];
+  const out = R.calculate(c);
+  assert.deepEqual([out.level, out.forceLevel, out.bab, out.multiclass, out.weapons[0].damage], [9, 9, 9, 0, '4d8']);
+  assert.equal(skill(c, out, 'Diplomacy').isClass, true);
+  assert.equal(skill(c, out, 'Forgery').isClass, false);
+  const m = hero({ classes: [{ name: 'Scout', level: 5 }, { name: 'Bounty Hunter', level: 1 }] });
+  assert.equal(R.calculate(m).forceLevel, 0);
+  assert.ok(R.grantedFeats(hero({ classes: [{ name: 'Scout', level: 5 }, { name: 'Elite Trooper', level: 1 }] })).some((f) => f.name === 'Armor Proficiency (heavy)'));
+  assert.equal(R.calculate(hero({ classes: [{ name: 'Jedi Ace', level: 9 }] })).level, 5);
+});
+
+// ---------- 5. skill points ----------
+
+test('skill points: earned', () => {
+  const pts = (over, int = 10) => { const c = hero(over); c.abilities.int.score = int; return R.calculate(c).points.earned; };
+  assert.equal(pts({ classes: [{ name: 'Scoundrel', level: 1 }] }, 14), 40);
+  assert.equal(pts({ classes: [{ name: 'Scoundrel', level: 1 }], species: 'Human' }, 14), 44);
+  assert.equal(pts({ classes: [{ name: 'Soldier', level: 3 }], species: 'Human' }), 16 + 4 + 2 * 5);
+  // Never fewer than 1 point per level, 4 at 1st.
+  assert.equal(pts({ classes: [{ name: 'Soldier', level: 2 }] }, 2), 5);
+  // A second class does not multiply by four; prestige classes have their own number.
+  assert.equal(pts({ classes: [{ name: 'Soldier', level: 6 }, { name: 'Scout', level: 1 }, { name: 'Bounty Hunter', level: 2 }] }), 16 + 20 + 6 + 12);
+});
+
+test('skill points: spent', () => {
+  const c = hero({ classes: [{ name: 'Jedi Guardian', level: 1 }] });
+  c.skills.find((s) => s.name === 'Climb').ranks = 4;
+  c.skills.find((s) => s.name === 'Repair').ranks = 1.5;
+  c.forceSkills.find((s) => s.name === 'Battlemind').ranks = 2;
+  assert.deepEqual(R.calculate(c).points, { earned: 16, spent: 9, left: 7 });
+  c.skillPointsMisc = -8;
+  assert.equal(R.calculate(c).points.left, -1);
 });

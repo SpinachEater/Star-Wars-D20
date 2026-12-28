@@ -1,5 +1,5 @@
 import * as R from './rules.js';
-import { SPECIES_TRAITS, WEAPON_GROUPS, WEAPONS, ARMOR } from './data.js';
+import { SPECIES_TRAITS, WEAPON_GROUPS, WEAPONS, ARMOR, PRESTIGE } from './data.js';
 import { connect, Conflict } from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -412,6 +412,9 @@ function identity() {
     h('datalist', { id: 'species' }, Object.keys(R.SPECIES).map((s) => h('option', { value: s }))));
 }
 
+const classOptions = (selected) => [['Classes', R.CLASSES], ['Prestige classes', PRESTIGE]].map(([label, all]) =>
+  h('optgroup', { label }, Object.keys(all).map((n) => h('option', { value: n, selected: n === selected }, n))));
+
 function classes() {
   const rows = sheet.data.classes.map((c, i) => {
     const p = `classes.${i}`;
@@ -420,12 +423,12 @@ function classes() {
       onchange: (e) => {
         const custom = e.target.value === '*';
         sheet.data.classes[i] = custom
-          ? { name: '', level: c.level, custom: true, prestige: true, force: false, bab: 0, fort: 0, ref: 0, will: 0, def: 0, rep: 0 }
+          ? { name: '', level: c.level, custom: true, prestige: true, force: false, points: 4, bab: 0, fort: 0, ref: 0, will: 0, def: 0, rep: 0 }
           : { name: e.target.value, level: c.level };
         drawSheet(); changed();
       },
-    }, Object.keys(R.CLASSES).map((n) => h('option', { value: n, selected: !c.custom && n === c.name }, n)),
-    h('option', { value: '*', selected: !!c.custom }, 'Prestige or custom'));
+    }, classOptions(c.custom ? '' : c.name),
+    h('option', { value: '*', selected: !!c.custom }, 'Other class'));
     const cells = c.custom
       ? ['bab', 'fort', 'ref', 'will', 'def', 'rep'].map((k) => h('td', {}, number(`${p}.${k}`, k)))
       : ['bab', 'fort', 'ref', 'will', 'def', 'rep'].map((k) => h('td', {}, out(() => R.signed(R.classRow(sheet.data.classes[i])[k]))));
@@ -433,7 +436,8 @@ function classes() {
       h('td', { class: 'name' }, pick, c.custom && h('div', { class: 'custom' },
         field(`${p}.name`, { label: 'Class name', placeholder: 'Class name' }),
         h('label', {}, field(`${p}.prestige`, { type: 'check' }), ' Prestige'),
-        h('label', {}, field(`${p}.force`, { type: 'check' }), ' Force-user'))),
+        h('label', {}, field(`${p}.force`, { type: 'check' }), ' Force-user'),
+        labelled('Skill points per level', number(`${p}.points`, 'Skill points per level')))),
       h('td', {}, number(`${p}.level`, 'Class level', { min: 0, max: 20 })), ...cells,
       h('td', {}, removeButton('classes', i, 'class')));
   });
@@ -469,7 +473,7 @@ function health() {
     h('label', { class: 'f' }, h('span', {}, 'Vitality total'), withWhy((c) => c.vitality, (c) => c.bonus.vitality.why), h('small', {}, 'Dice and Constitution'), number('vitality.max', 'Vitality from dice and Constitution')),
     labelled('Wounds now', stepper('wounds.current', 'Wounds now')),
     h('label', { class: 'f' }, h('span', {}, 'Wounds total'), withWhy((c) => c.wounds, (c) => c.bonus.wounds.why), h('small', {}, 'Constitution + misc.'), number('wounds.misc')),
-    labelled('Vitality die', out(() => sheet.data.classes.map((c) => R.CLASSES[c.custom ? '' : c.name]?.die).filter(Boolean).join(', ') || 'See class'))));
+    labelled('Vitality die', out(() => sheet.data.classes.map((c) => R.findClass(c)?.die).filter(Boolean).join(', ') || 'See class'))));
 }
 
 function combat() {
@@ -553,7 +557,7 @@ function skillTable(path, title, force) {
       h('td', {}, live(h('output', {}), (el, c) => { const r = result(c, i); el.textContent = r?.bonus ? R.signed(r.bonus) : ''; el.title = r?.why || ''; })),
       h('td', {}, (ability || !known) && number(`${p}.misc`, `${s.name} misc.`)),
       h('td', {}, out((c) => { const r = result(c, i); return !r || r.total === null ? '' : r.usable ? R.signed(r.total) : '–'; }, 'big', `${s.name} total`)),
-      h('td', {}, (!known || (known.spec && list.filter((o) => o.name === s.name).length > 1)) && removeButton(path, i, 'skill')));
+      h('td', {}, (!known || R.EXTRA_FORCE_SKILLS.includes(known) || (known.spec && list.filter((o) => o.name === s.name).length > 1)) && removeButton(path, i, 'skill')));
     return live(tr, (el, c) => {
       const r = result(c, i);
       if (!r) return;
@@ -562,16 +566,25 @@ function skillTable(path, title, force) {
     });
   });
   const max = out((c) => { const m = force ? c.maxForceRanks : c.maxRanks; return `Maximum ranks: ${m.class} class, ${m.cross} cross-class`; });
-  const more = force ? [] : R.SKILLS.filter((s) => s.spec).map((s) => s.name);
-  const pick = more.length && h('select', { 'aria-label': 'Add another skill', class: 'add', onchange: (e) => {
+  const more = force ? R.EXTRA_FORCE_SKILLS.map((s) => s.name).filter((n) => !list.some((s) => s.name === n)) : R.SKILLS.filter((s) => s.spec).map((s) => s.name);
+  const pick = h('select', { 'aria-label': 'Add another skill', class: 'add', onchange: (e) => {
     const name = e.target.value;
     const row = { name: name === '*' ? '' : name, spec: '', ranks: 0, misc: 0, cls: '' };
-    if (name === '*') { row.ability = 'int'; list.push(row); } else list.splice(list.findLastIndex((s) => s.name === name) + 1 || list.length, 0, row);
+    if (name === '*') { row.ability = 'int'; list.push(row); } else if (force) list.push(row); else list.splice(list.findLastIndex((s) => s.name === name) + 1 || list.length, 0, row);
     drawSheet(); changed();
-  } }, h('option', { value: '' }, 'Add another…'), more.map((n) => h('option', { value: n }, n)), h('option', { value: '*' }, 'Custom skill'));
-  return panel(title, `skills ${path}`, h('p', { class: 'hint' }, max, '. Class skills are bold; – means it needs a rank first.'),
+  } }, h('option', { value: '' }, 'Add another…'), more.map((n) => h('option', { value: n }, n)), h('option', { value: '*' }, force ? 'Custom Force skill' : 'Custom skill'));
+  const budget = !force && h('div', { class: 'budget' },
+    live(h('p', { id: 'points' }), (el, c) => {
+      const { earned, spent, left } = c.points;
+      el.textContent = `Skill points: ${earned} earned, ${spent} spent, ${left < 0 ? `${-left} too many` : `${left} left`}`;
+      el.className = left < 0 ? 'bad' : '';
+    }),
+    labelled('Adjust earned', number('skillPointsMisc', 'Adjust skill points earned')),
+    h('p', { class: 'hint' }, 'Worked out from your classes in the order listed and your Intelligence now, Force skills included. Cross-class ranks cost 2.',
+      sheet.data.classes.length > 1 && ' Ranks bought while levelling in a class that does not have the skill also cost 2, which is not counted here.'));
+  return panel(title, `skills ${path}`, budget, h('p', { class: 'hint' }, max, '. Class skills are bold; – means it needs a rank first.'),
     h('div', { class: 'scroll' }, h('table', {}, th('Skill', 'Key', 'Class', 'Ranks', 'Mod.', 'Bonus', 'Misc.', 'Total', ''), h('tbody', {}, rows))),
-    pick || addButton(path, () => ({ name: '', ability: 'int', spec: '', ranks: 0, misc: 0, cls: '' }), 'Add Force skill'));
+    pick);
 }
 
 function feats(path, title, names) {
@@ -593,7 +606,7 @@ function feats(path, title, names) {
   return panel(title, 'feats',
     h('datalist', { id: `list-${path}` }, names.map((n) => h('option', { value: n }))),
     path === 'feats' && [
-      h('datalist', { id: 'list-skills' }, [...R.SKILLS, ...R.FORCE_SKILLS].map((s) => h('option', { value: s.name }))),
+      h('datalist', { id: 'list-skills' }, [...R.SKILLS, ...R.FORCE_SKILLS, ...R.EXTRA_FORCE_SKILLS].map((s) => h('option', { value: s.name }))),
       h('datalist', { id: 'list-groups' }, WEAPON_GROUPS.map((n) => h('option', { value: n }))),
       live(h('p', { class: 'hint', id: 'granted' }), (el, c) => {
         el.textContent = c.granted.length ? `Already yours from species and class: ${c.granted.map(R.featText).join(', ')}.` : '';

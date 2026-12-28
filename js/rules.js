@@ -1,7 +1,7 @@
 // Game data and calculations. No DOM and no storage in here, so it can be tested on its own.
 // Numbers follow the 2002 Revised Core Rulebook; table numbers are noted beside each block.
 
-import { SPECIES_TRAITS, FEAT_BONUSES, REPEATABLE, CLASS_FEATS, SABER_LEVELS, WEAPONS, ARMOR as ARMOR_LIST } from './data.js';
+import { SPECIES_TRAITS, FEAT_BONUSES, REPEATABLE, CLASS_FEATS, SABER_LEVELS, WEAPONS, ARMOR as ARMOR_LIST, PRESTIGE, CLASS_POINTS } from './data.js';
 
 export const ABILITIES = [
   ['str', 'Strength'], ['dex', 'Dexterity'], ['con', 'Constitution'],
@@ -136,9 +136,16 @@ export const FORCE_SKILLS = [
   fs('See Force', 'wis', 'Sense', true),
   fs('Telepathy', 'wis', 'Sense', true),
 ];
+// From the Dark Side update. Not on every sheet; they can be added as rows.
+export const EXTRA_FORCE_SKILLS = [
+  fs('Alchemy', 'int', 'Force-Sensitive', false, true),
+  fs('Control Mind', 'cha', 'Alter', false, true),
+  fs('Drain Knowledge', 'int', 'Sense', false, true),
+  fs('Transfer Essence', 'cha', 'Force-Sensitive', false, true),
+];
 
 export const FEATS = ['Acrobatic', 'Alertness', 'Ambidexterity', 'Animal Affinity', 'Armor Proficiency (light)', 'Armor Proficiency (medium)', 'Armor Proficiency (heavy)', 'Armor Proficiency (powered)', 'Athletic', 'Blind-Fight', 'Cautious', 'Combat Expertise', 'Improved Disarm', 'Improved Trip', 'Whirlwind Attack', 'Combat Reflexes', 'Dodge', 'Mobility', 'Spring Attack', 'Endurance', 'Exotic Weapon Proficiency', 'Fame', 'Force-Sensitive', 'Frightful Presence', 'Gearhead', 'Great Fortitude', 'Headstrong', 'Heroic Surge', 'Improved Critical', 'Improved Initiative', 'Infamy', 'Influence', 'Iron Will', 'Lightning Reflexes', 'Low Profile', 'Martial Arts', 'Defensive Martial Arts', 'Improved Martial Arts', 'Advanced Martial Arts', 'Mimic', 'Nimble', 'Persuasive', 'Point Blank Shot', 'Far Shot', 'Precise Shot', 'Rapid Shot', 'Multishot', 'Shot on the Run', 'Power Attack', 'Cleave', 'Great Cleave', 'Improved Bantha Rush', 'Sunder', 'Quick Draw', 'Quickness', 'Rugged', 'Run', 'Skill Emphasis', 'Sharp-Eyed', 'Spacer', 'Stamina', 'Starship Dodge', 'Starship Operation', 'Steady', 'Stealthy', 'Surgery', 'Toughness', 'Track', 'Trick', 'Trustworthy', 'Two-Weapon Fighting', 'Improved Two-Weapon Fighting', 'Weapon Finesse', 'Weapon Focus', 'Weapon Group Proficiency', 'Zero-G Training'];
-export const FORCE_FEATS = ['Alter', 'Compassion', 'Focus', 'Force Flight', 'Force Whirlwind', 'Mind Trick', 'Control', 'Attuned', 'Burst of Speed', 'Force Speed', 'Knight Speed', 'Master Speed', 'Dissipate Energy', 'Lightsaber Defense', 'Knight Defense', 'Master Defense', 'Mettle', 'Rage', 'Force Mastery', 'High Force Mastery', 'Sense', 'Aware', 'Force Mind', 'Improved Force Mind', 'Knight Mind', 'Master Mind', 'Link', 'Malevolent'];
+export const FORCE_FEATS = ['Alter', 'Compassion', 'Focus', 'Force Flight', 'Force Whirlwind', 'Mind Trick', 'Control', 'Attuned', 'Burst of Speed', 'Force Speed', 'Knight Speed', 'Master Speed', 'Dissipate Energy', 'Lightsaber Defense', 'Knight Defense', 'Master Defense', 'Mettle', 'Rage', 'Force Mastery', 'High Force Mastery', 'Sense', 'Aware', 'Force Mind', 'Improved Force Mind', 'Knight Mind', 'Master Mind', 'Link', 'Malevolent', 'Drain Force', 'Hatred', 'Sith Sorcery', 'Sith Sword Defense', 'Sith Sword Expert Defense', 'Sith Sword Mastery'];
 
 // Table 6-10, in kg: [light, medium, heavy] for Strength 1 to 29
 const LOADS = [
@@ -177,10 +184,10 @@ export function attackSequence(total, bab) {
   return Array.from({ length: extra + 1 }, (_, i) => signed(total - 5 * i)).join('/');
 }
 
-export const findClass = (row) => (row.custom ? null : CLASSES[row.name] || null);
+export const findClass = (row) => (row.custom ? null : CLASSES[row.name] || PRESTIGE[row.name] || null);
 
 export function classRow(row) {
-  const level = Math.min(20, Math.max(0, Math.floor(num(row.level))));
+  const level = Math.min(findClass(row)?.bab.length || 20, Math.max(0, Math.floor(num(row.level))));
   const def = findClass(row);
   const out = { level };
   for (const k of ['bab', 'fort', 'ref', 'will', 'def', 'rep']) {
@@ -190,7 +197,7 @@ export function classRow(row) {
 }
 
 const skillInfo = new Map(SKILLS.map((s) => [s.name, s]));
-const forceInfo = new Map(FORCE_SKILLS.map((s) => [s.name, s]));
+const forceInfo = new Map([...FORCE_SKILLS, ...EXTRA_FORCE_SKILLS].map((s) => [s.name, s]));
 export const getSkill = (name) => skillInfo.get(name) || null;
 export const getForceSkill = (name) => forceInfo.get(name) || null;
 
@@ -232,6 +239,7 @@ export function grantedFeats(c) {
       if (i > 0 && f === 'Force-Sensitive') continue; // not free when multiclassing
       give(f, r.name);
     }
+    for (const [level, f] of PRESTIGE[r.name]?.gives || []) if (level <= num(r.level)) give(f, r.name);
   });
   return res;
 }
@@ -243,7 +251,7 @@ export function allFeats(c) {
 // "Knowledge (tactics)" becomes the target "Knowledge:tactics"
 export function skillTarget(text) {
   const [, name, spec] = String(text || '').trim().match(/^([^(]*?)\s*(?:\((.*)\))?$/) || [];
-  const known = [...SKILLS, ...FORCE_SKILLS].find((s) => s.name.toLowerCase() === name?.toLowerCase());
+  const known = [...SKILLS, ...FORCE_SKILLS, ...EXTRA_FORCE_SKILLS].find((s) => s.name.toLowerCase() === name?.toLowerCase());
   return known ? known.name + (spec ? `:${spec.toLowerCase()}` : '') : null;
 }
 // What a feat adds, as [target, amount, type]
@@ -253,6 +261,26 @@ export function featBonuses(f) {
     return to ? [[to, 3, 'competence']] : [];
   }
   return FEAT_BONUSES[f.name] || [];
+}
+
+// ---------- skill points ----------
+
+export const pointsPerLevel = (row) => (row.custom ? num(row.points) : CLASS_POINTS[row.name] ?? PRESTIGE[row.name]?.points ?? 0);
+// Points for one level: at least 1, four times as many at 1st level, and the Human extra on top.
+export function levelPoints(row, intMod, species, first = false) {
+  const human = species === 'Human' ? 1 : 0;
+  return Math.max(1, pointsPerLevel(row) + intMod) * (first ? 4 : 1) + human * (first ? 4 : 1);
+}
+function skillBudget(c, out) {
+  const intMod = abilityMod(out.ability.int.base);
+  let earned = num(c.skillPointsMisc);
+  c.classes.filter((r) => num(r.level) > 0).forEach((r, i) => {
+    const { level } = classRow(r);
+    earned += (level - (i === 0 ? 1 : 0)) * levelPoints(r, intMod, c.species) + (i === 0 ? levelPoints(r, intMod, c.species, true) : 0);
+  });
+  const cost = (rows, calc) => rows.reduce((t, s, i) => t + num(s.ranks) * (calc[i].isClass ? 1 : 2), 0);
+  const spent = cost(c.skills, out.skills) + cost(c.forceSkills, out.forceSkills);
+  return { earned, spent, left: earned - spent };
 }
 
 // ---------- weapons and armor ----------
@@ -371,6 +399,9 @@ const fitsSkill = (row) => (to) => {
   return name === row.name && (!spec || String(row.spec || '').toLowerCase().includes(spec));
 };
 
+export const isClassSkill = (className, info, custom = false) => !custom
+  && (LETTER[className] ? info.classes.includes(LETTER[className]) : !!PRESTIGE[className]?.skills.includes(info.name));
+
 // Everything on the sheet that is worked out rather than typed in.
 export function calculate(c) {
   const out = { ability: {}, notes: [] };
@@ -411,11 +442,13 @@ export function calculate(c) {
   for (const r of rows) {
     const v = classRow(r);
     for (const k of Object.keys(sum)) sum[k] += v[k];
-    if (findClass(r)?.force || (r.custom && r.force)) forceLevel += v.level;
-    if (!(r.custom && r.prestige)) baseClasses += 1;
+    const def = findClass(r);
+    if (def?.force || (r.custom && r.force)) forceLevel += v.level;
+    if (def ? !def.prestige : !r.prestige) baseClasses += 1;
+    if (num(r.level) > v.level) out.notes.push(`${r.name} has only ${v.level} levels.`);
   }
   // Each ordinary class after the first costs 2 Defense; prestige classes do not.
-  out.multiclass = -2 * Math.max(0, baseClasses - 1);
+  out.multiclass = -2 * Math.max(0, baseClasses - 1) || 0;
   out.level = sum.level;
   out.forceLevel = forceLevel;
   out.classDef = sum.def + out.multiclass;
@@ -468,7 +501,7 @@ export function calculate(c) {
     out.attack[k] = { ability: mod(a), total, text: attackSequence(total, sum.bab) };
   }
 
-  out.saberDice = rows.reduce((t, r) => t + (r.custom ? 0 : (SABER_LEVELS[r.name] || []).filter((l) => l <= num(r.level)).length), 0);
+  out.saberDice = rows.reduce((t, r) => t + (r.custom ? 0 : (SABER_LEVELS[r.name] || PRESTIGE[r.name]?.saber || []).filter((l) => l <= num(r.level)).length), 0);
   out.weapons = c.weapons.map((x) => weaponLine(c, out, x));
   for (const a of worn) {
     const type = findArmor(a)?.type || a.type;
@@ -480,11 +513,10 @@ export function calculate(c) {
   out.maxRanks = { class: sum.level + 3, cross: (sum.level + 3) / 2 };
   out.maxForceRanks = { class: forceLevel ? forceLevel + 3 : 0, cross: forceLevel ? (forceLevel + 3) / 2 : 0 };
 
-  const letters = rows.map((r) => (r.custom ? '' : LETTER[r.name] || ''));
   out.skills = c.skills.map((s) => {
     const info = getSkill(s.name);
     const ability = info ? info.ability : s.ability || null;
-    const isClass = s.cls ? s.cls === 'class' : !!info && letters.some((l) => l && info.classes.includes(l));
+    const isClass = s.cls ? s.cls === 'class' : !!info && rows.some((r) => isClassSkill(r.name, info, r.custom));
     const armorHit = info?.armor || s.armor ? out.checkPenalty : 0;
     const clumsy = ['str', 'dex'].includes(ability) ? -unskilledPenalty : 0;
     const penalty = Math.min(armorHit, clumsy) || 0;
@@ -517,6 +549,7 @@ export function calculate(c) {
       total: Math.floor(ranks) + mod(ability) + extra.total + num(s.misc),
     };
   });
+  out.points = skillBudget(c, out);
   return out;
 }
 
@@ -541,6 +574,7 @@ export function newCharacter(name = '') {
     abilities,
     vitality: { max: 0, current: 0 },
     wounds: { misc: 0, current: 10 },
+    skillPointsMisc: 0,
     defenseMisc: 0, initiativeMisc: 0, reputationMisc: 0, speed: 10,
     forcePoints: 0, darkSidePoints: 0,
     saves: { fort: 0, ref: 0, will: 0 },
