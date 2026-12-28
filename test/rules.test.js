@@ -6,6 +6,7 @@ import { startingCredits, GEAR, findGear } from '../js/gear.js';
 import { CYBER, partCost } from '../js/cyber.js';
 import * as A from '../js/ailments.js';
 import * as Fac from '../js/factions.js';
+import * as S from '../js/ships.js';
 import * as D from '../js/droids.js';
 import * as L from '../js/levels.js';
 import * as H from '../js/health.js';
@@ -1169,4 +1170,49 @@ test('droids: skills, quirks, feats, repairs and levels', () => {
   const human = hero();
   human.feats = [{ name: 'Martial Programming', detail: '' }];
   assert.equal(R.calculate(human).featProblems.feats[0], 'Only for droids.');
+});
+
+// ---------- ships and vehicles ----------
+
+test('craft: the book numbers come back with the usual crew', () => {
+  assert.equal(S.CRAFT.length, new Set(S.CRAFT.map((x) => x.name)).size);
+  for (const x of S.CRAFT) {
+    assert.ok(S.CRAFT_SIZES.includes(x.size) && x.hull > 0 && x.dr > 0 && x.armor >= 0 && x.shields >= 0 && x.length > 0, x.name);
+    assert.ok(!S.isShip(x) || !x.speed || /^(Docking|Cruising|Attack|Ramming)( \d+)?$/.test(x.speed), x.name);
+    for (const w of x.weapons) {
+      assert.ok(w.name && w.arc && w.damage && Number.isFinite(w.bonus + w.battery), `${x.name}: ${w.name}`);
+      assert.ok(!S.isShip(x) || /^(missile|note|(-?\d+|x)( (-?\d+|x)){3})$/.test(w.range), `${x.name}: ${w.range}`);
+    }
+  }
+  const c = hero({ classes: [{ name: 'Fringer', level: 1 }] });
+  const at = (name, now) => S.craftNumbers(S.newCraft(name), c, R.calculate(c), now);
+  assert.equal(at('X-wing T-65B').defense, 22);
+  assert.equal(at('TIE fighter').defense, 24);
+  assert.equal(at('Imperial II-class Star Destroyer').defense, 12);
+  assert.equal(at('T-16 skyhopper').defense, 12);
+  assert.equal(at('AT-AT').defense, 12);
+});
+
+test('craft: the pilot, speed, range, training and damage count', () => {
+  const c = hero({ classes: [{ name: 'Soldier', level: 4 }] });
+  c.abilities.dex.score = 14;
+  c.skills.find((s) => s.name === 'Pilot').ranks = 5;
+  const x = S.newCraft('X-wing T-65B');
+  const at = (now) => S.craftNumbers(x, c, R.calculate(c), now);
+  assert.equal(at().weapons[0].attack, 4 + 2 + 2 + 6 + 2 - 4);
+  c.feats.push({ name: 'Starship Operation', detail: 'starfighter' });
+  assert.equal(at().weapons[0].attack, 16);
+  assert.equal(at({ gunner: true, range: 'Long', speed: 'Ramming' }).weapons[0].attack, 14 - 6 - 4);
+  assert.equal(at().weapons[1].attack, 10);
+  assert.equal(at({ speed: 'Ramming' }).defense, 26);
+  assert.equal(at().pilot, 5 + 2 + 2);
+  const b = S.craftNumbers(S.newCraft('B-wing'), c, R.calculate(c), { range: 'Long' });
+  assert.equal(b.weapons[0].reach, false);
+  const hit = S.hitCraft(x, 50, false);
+  assert.deepEqual([hit.next.shields, hit.next.hull], [0, 110]);
+  assert.equal(S.hitCraft(x, 20, true).next.hull, 100);
+  assert.match(S.hitCraft(x, 9, false).text, /stops it all/);
+  assert.match(S.hitCraft({ ...x, shields: 0, hull: 5 }, 30, false).text, /Disabled/);
+  c.craft = [x];
+  assert.deepEqual(R.normalize(c).craft, [x]);
 });

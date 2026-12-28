@@ -864,6 +864,7 @@ export function newCharacter(name = '') {
     factions: [], // [{name, sympathy, joined}]
     droid: { model: '', degree: '', quirk: '', quirkSkill: '', move: 'Walking', limb: 'Hand', parts: [] }, // parts: [{name}]
     ailments: [], // [{name, str, dex, con, int, wis, cha, permanent, notes}] ability points lost
+    craft: [], // ships and vehicles, rows made by newCraft in ships.js
     cybernetics: [], // [{base, name, duplicate, shielded, side}]
     oldRepublic: false, // before the Empire, which changes starting credits
     gear: [], credits: 0, languages: [], features: '', notes: '',

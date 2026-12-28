@@ -159,3 +159,7 @@ dialog::backdrop { background: rgb(22 33 43 / .6); }
 .item .mod, .mod { display: block; font-size: .85rem; margin: .2rem 0; } .item label.mod:has(input) input, .mod input { display: inline-block; margin: 0 .2rem 0 0; } .mod input[type=number] { width: 54px; min-height: 28px; padding: .1rem .25rem; }
 .ticks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 1rem; } .gear .row select { min-width: 0; flex: 1; }
 .grow { flex: 1; min-width: 0; } .droid .row { border-top: 1px solid var(--soft); padding-top: .3rem; } .droid .grid { margin-top: .6rem; } .panel[hidden] { display: none; }
+.craft > .item { display: block; } .craft .item .grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); margin: 0 0 .4rem; padding-right: 1.6rem; }
+.craft .item .grid .wide { grid-column: span 2; } .craft select { max-width: 100%; } .craft .add { margin: .3rem 0; }
+.craft .row { flex-wrap: wrap; align-items: end; border-top: 1px solid var(--soft); padding-top: .4rem; } .craft .row .grow { flex: 1 1 14rem; } .craft .row .grow input { width: 100%; }
+.craft .row .f { width: 6.5rem; }

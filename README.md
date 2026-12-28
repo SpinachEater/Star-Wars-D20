@@ -7,6 +7,8 @@ Plain HTML, CSS and JavaScript with no build step. Sign-in and storage use Fireb
 (Google sign-in and Cloud Firestore).
 
 It covers over 200 species, 68 prestige classes, 11 archetypes and a list of class abilities by level.
+It also has droid characters, about 140 ships and vehicles, extra weapons, armor, gear and cybernetics, Force techniques,
+poisons, diseases, factions and a switch for house rules.
 It works out species traits, feat bonuses, weapon attacks, skill points, feat and
 prestige requirements, damage, dark side effects and speed. Sheets saved before those existed keep their
 totals until "Turn on automatic bonuses" is pressed.
@@ -34,6 +36,8 @@ can read or write, and nobody can delete a sheet or alter a saved version from t
 - `npm test` checks the calculations
 - `js/data.js` holds the reference tables, `js/rules.js` the calculations, `js/levels.js` level-ups and new
   characters, `js/health.js` damage and rest, `js/fight.js` attack options
+- `js/armory.js`, `js/gear.js`, `js/cyber.js`, `js/droids.js`, `js/ships.js`, `js/ailments.js` and `js/factions.js` hold
+  one subject each: its tables and its calculations
 - `js/store.js` does the saving, `js/guides.js` the step-by-step dialogs, `js/app.js` the page
 
 An unofficial fan tool. It contains no book text or artwork.

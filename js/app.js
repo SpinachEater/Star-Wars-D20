@@ -8,6 +8,7 @@ import * as Force from './force.js';
 import { WEAPON_MODS, ARMOR_MODS, SIGHTS, customLimits, customWork, countMods, modCritical, modRange, modWeight, modOf } from './armory.js';
 import { HAZARDS, describeHazard, findHazard, lostLimb, newAilment, saveChance } from './ailments.js';
 import { FACTIONS, MOST, join, leave as leaveFaction, neglect } from './factions.js';
+import { CRAFT, CRAFT_SIZES, RANGES, SHIP_CLASSES, SHIP_SPEEDS, VEHICLE_CLASSES, VEHICLE_SPEEDS, craftNumbers, findCraft, hitCraft, isShip, newCraft, newCraftWeapon, rangeText, shieldRate } from './ships.js';
 import { MODELS, DEGREES, MOVES, QUIRKS, ACCESSORIES, APPENDAGES, PROFESSIONS, droidUnarmed, isDroid } from './droids.js';
 import { startDroid } from './levels.js';
 import { GEAR, findGear, startingCredits } from './gear.js';
@@ -1023,6 +1024,54 @@ function feats(path, title, names) {
 const DETAIL_LISTS = { 'Skill Emphasis': 'list-skills', 'Weapon Group Proficiency': 'list-groups', ...Object.fromEntries(['Exotic Weapon Proficiency', 'Weapon Focus', 'Weapon Finesse', 'Improved Critical', 'Weapon Specialization', 'Ranged Disarm', 'Recover Weapon'].map((n) => [n, 'list-weapons'])), Cosmopolitan: 'list-skills', 'Combat Veteran': 'list-skills' };
 
 // Parts are chosen from the list; what they do goes into the totals.
+// Ships and vehicles, with this character at the controls. Speed, range and seat are choices for the moment, not saved.
+const helm = { speed: '', range: '', gunner: false };
+function craft() {
+  const c = sheet.data;
+  const groups = [...SHIP_CLASSES, ...VEHICLE_CLASSES];
+  const pick = h('select', { 'aria-label': 'Ship or vehicle to add', onchange: (e) => {
+    if (!e.target.value) return;
+    c.craft.push(newCraft(e.target.value === '*' ? '' : e.target.value));
+    drawSheet(); changed();
+  } }, h('option', { value: '' }, 'Add a ship or vehicle\u2026'), h('option', { value: '*' }, 'Something else'),
+  groups.map((g) => [g, CRAFT.filter((x) => x.class === g)]).filter(([, l]) => l.length)
+    .map(([g, l]) => h('optgroup', { label: g }, l.map((x) => h('option', { value: x.name }, x.cost ? `${x.name} (${x.cost.toLocaleString()})` : x.name)))));
+  const repaint = () => { for (const p of painters) p(); };
+  const choice = (label, list, key) => labelled(label, h('select', { 'aria-label': label, onchange: (e) => { helm[key] = e.target.value; repaint(); } }, h('option', { value: '' }, 'Not counted'),
+    list.map((x) => (Array.isArray(x) ? h('optgroup', { label: x[0] }, x[1].map((y) => h('option', { value: y, selected: y === helm[key] }, y))) : h('option', { value: x, selected: x === helm[key] }, x)))));
+  const one = (row, i) => {
+    const p = `craft.${i}`;
+    const info = findCraft(row.model);
+    const numbers = () => c.craft[i] && craftNumbers(c.craft[i], c, calc, helm);
+    const show = (label, get) => labelled(label, out(() => { const x = numbers(); return x ? get(x) : ''; }, 'big', `${label} ${i + 1}`));
+    const amount = h('input', { type: 'number', min: 0, 'aria-label': `Damage to craft ${i + 1}` });
+    const crit = h('input', { type: 'checkbox', 'aria-label': `Critical hit on craft ${i + 1}` });
+    const said = h('p', { class: 'hint', role: 'status', id: `craft-said-${i}` });
+    const redraw = (next, text) => { c.craft[i] = next; drawSheet(); changed(); document.getElementById(`craft-said-${i}`).textContent = text; };
+    const minute = () => { const now = Math.min(R.num(row.shieldsMax), R.num(row.shields) + shieldRate(row.size)); return redraw({ ...row, shields: now }, `Shields at ${now} after a minute.`); };
+    return h('div', { class: 'item' }, removeButton('craft', i, 'craft'),
+      h('div', { class: 'grid' }, labelled('Name', field(`${p}.name`, { placeholder: info?.name || '' }), 'wide'), labelled('Class', field(`${p}.class`, { options: groups, redraw: true })), labelled('Size', field(`${p}.size`, { options: CRAFT_SIZES })), labelled('Top speed', field(`${p}.speed`, {}))),
+      h('div', { class: 'grid' }, show('Defense', (x) => x.defense), show('Pilot check', (x) => R.signed(x.pilot)), show('Initiative', (x) => R.signed(x.initiative)),
+        labelled('Shields now', number(`${p}.shields`, 'Shields now')), labelled('Shields full', number(`${p}.shieldsMax`, 'Shields full')), labelled('Hull now', number(`${p}.hull`, 'Hull now')), labelled('Hull full', number(`${p}.hullMax`, 'Hull full')), labelled('DR', number(`${p}.dr`, 'DR'))),
+      info && h('p', { class: 'hint' }, [`${info.name}. ${info.length ? `${info.length.toLocaleString()} m long. ` : ''}Usual crew: ${info.crew}`, info.consumables && `supplies for ${info.consumables.toLowerCase()}`, info.top && `top ${info.top}`, info.cover && `${info.cover[0].toLowerCase()}${info.cover.slice(1)}`, info.cost && `${info.cost.toLocaleString()} credits`, info.book].filter(Boolean).join('; ').concat('.')),
+      live(h('p', { class: 'hint warn' }), (el) => { const x = numbers(); el.hidden = !x || x.trained; el.textContent = '\u22124 on attacks without the Starship Operation feat for this class.'; }),
+      row.weapons.map((w, j) => h('div', { class: 'row' }, h('div', { class: 'grow' }, field(`${p}.weapons.${j}.name`, { label: `Craft weapon ${j + 1}` }),
+        live(h('small', {}), (el) => { const x = c.craft[i]?.weapons[j]; if (x) el.textContent = [x.arc, rangeText(x)].filter(Boolean).join('; '); })),
+      labelled('Attack', out(() => { const x = numbers()?.weapons[j]; return !x || x.attack === null ? '\u2013' : x.reach ? R.signed(x.attack) : 'Out of range'; }, 'big', `Craft ${i + 1} attack ${j + 1}`)),
+      labelled('Damage', field(`${p}.weapons.${j}.damage`, {})), labelled('Bonus', number(`${p}.weapons.${j}.bonus`, 'Bonus')), removeButton(`${p}.weapons`, j, 'weapon'))),
+      addButton(`${p}.weapons`, newCraftWeapon, 'Add craft weapon'),
+      h('div', { class: 'row' }, labelled('Damage taken', amount), h('label', { class: 'mod' }, crit, ' Critical hit'),
+        h('button', { type: 'button', onclick: () => { const x = hitCraft(row, amount.value, crit.checked); redraw(x.next, x.text); } }, 'Apply to craft'),
+        R.num(row.shieldsMax) > 0 && h('button', { type: 'button', onclick: minute }, 'Shields: 1 minute')), said,
+      h('details', {}, h('summary', {}, 'More'), h('div', { class: 'grid' }, labelled('Armor bonus', number(`${p}.armor`, 'Armor bonus')), labelled('Pilot bonus', number(`${p}.engine`, 'Pilot bonus')), isShip(row) && labelled('Hyperdrive', field(`${p}.hyperdrive`, {})), labelled('Crew', field(`${p}.crew`, {})),
+        labelled('Passengers', field(`${p}.passengers`, {})), labelled('Cargo', field(`${p}.cargo`, {})), labelled('Notes', field(`${p}.notes`, {}), 'wide'))));
+  };
+  return panel('Ships and vehicles', 'craft', c.craft.length > 0 && h('div', { class: 'grid' },
+    choice('Craft speed', [['Starships', Object.keys(SHIP_SPEEDS)], ['Vehicles, for each move', Object.keys(VEHICLE_SPEEDS)]], 'speed'), choice('Range to target', RANGES, 'range'),
+    h('label', { class: 'mod' }, h('input', { type: 'checkbox', checked: helm.gunner, 'aria-label': 'Gunner', onchange: (e) => { helm.gunner = e.target.checked; repaint(); } }), ' Someone else flies')),
+  c.craft.map(one), pick);
+}
+
 function cybernetics() {
   const c = sheet.data;
   const groups = [...new Set(CYBER.map((x) => x.group))];
@@ -1108,7 +1157,7 @@ function drawSheet() {
     h('div', { class: 'columns' },
       h('div', { class: 'col' }, classes(), abilities(), health(), combat(), ailments(), equipment()),
       h('div', { class: 'col' }, skillTable('skills', 'Skills', false))),
-    force,
+    force, craft(),
     h('div', { class: 'columns' },
       h('div', { class: 'col' }, feats('feats', 'Feats', R.FEATS), factions(), languages()),
       h('div', { class: 'col' }, gear(), cybernetics(),
