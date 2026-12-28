@@ -464,11 +464,12 @@ function portrait() {
     file);
 }
 
-// The middle of the top row: picture, name and what they are.
+// The middle of the top row: name, what they are, and the picture.
 function identity() {
-  return h('section', { class: 'panel identity' }, portrait(),
+  return h('section', { class: 'panel identity' },
     labelled('Character name', field('name')),
     live(h('p', { class: 'hint' }), (el, c) => { el.textContent = [sheet.data.species, `level ${c.level}`].filter(Boolean).join(', '); }),
+    portrait(),
     layoutLinks());
 }
 
