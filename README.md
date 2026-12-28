@@ -13,6 +13,9 @@ It works out species traits, feat bonuses, weapon attacks, skill points, feat an
 prestige requirements, damage, dark side effects and speed. Sheets saved before those existed keep their
 totals until "Turn on automatic bonuses" is pressed.
 
+Sections of the sheet fold when their title is pressed and move by dragging the dots beside it. The
+arrangement is kept in the browser, per person, and does not change the character.
+
 Each character can have a picture. The page shrinks it and keeps it inside the sheet, with every saved version.
 
 ## Connect it
@@ -39,7 +42,7 @@ delete a sheet or alter a saved version from the page.
 - `npm start` serves the page at http://localhost:8000
 - `npm test` checks the calculations
 - `js/data.js` holds the reference tables, `js/rules.js` the calculations, `js/levels.js` level-ups and new
-  characters, `js/health.js` damage and rest, `js/fight.js` attack options
+  characters, `js/health.js` damage and rest, `js/layout.js` where sections sit, `js/fight.js` attack options
 - `js/armory.js`, `js/gear.js`, `js/cyber.js`, `js/droids.js`, `js/ships.js`, `js/ailments.js` and `js/factions.js` hold
   one subject each: its tables and its calculations
 - `js/store.js` does the saving, `js/guides.js` the step-by-step dialogs, `js/app.js` the page

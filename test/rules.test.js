@@ -9,6 +9,7 @@ import * as Fac from '../js/factions.js';
 import * as S from '../js/ships.js';
 import * as D from '../js/droids.js';
 import * as L from '../js/levels.js';
+import * as Lay from '../js/layout.js';
 import * as P from '../js/portrait.js';
 import * as H from '../js/health.js';
 import * as F from '../js/fight.js';
@@ -1231,4 +1232,25 @@ test('the picture stays with the sheet, and anything else in its place is droppe
   assert.equal(D.MODELS && L.startDroid({ ...c, portrait: ok }, Object.keys(D.MODELS)[0]).portrait, ok);
   assert.deepEqual(P.fit(4000, 2000), [480, 240]);
   assert.deepEqual(P.fit(100, 50), [100, 50]);
+});
+
+test('sections can be moved, and a stored layout always holds every section once', () => {
+  const a = Lay.newLayout();
+  const all = (l) => Object.values(l.zones).flat().sort();
+  assert.deepEqual(Lay.readLayout(null), a);
+  assert.deepEqual(Lay.readLayout({ zones: 'x', folded: 3 }), a);
+  const b = Lay.readLayout({ zones: { left: ['notes', 'bogus', 'notes', 'skills'], right: ['skills'] }, folded: { notes: true, x: 'no' } });
+  assert.deepEqual(all(b), all(a));
+  assert.deepEqual(b.zones.left.slice(0, 2), ['notes', 'skills']);
+  assert.deepEqual(b.folded, { notes: true });
+  assert.deepEqual(Lay.step(a, 'ailments', -1).zones.left.slice(0, 2), ['ailments', 'combat']);
+  assert.deepEqual(Lay.step(a, 'combat', 1).zones.left.slice(0, 2), ['ailments', 'combat']);
+  assert.equal(Lay.step(a, 'classes', -1), a);
+  assert.equal(Lay.step(a, 'notes', 1), a);
+  assert.deepEqual(Lay.step(a, 'skills', 1).zones.across, ['skills', 'force', 'craft']);
+  assert.deepEqual(Lay.across(a, 'combat').zones.right, ['combat', 'skills']);
+  assert.equal(Lay.across(a, 'force'), null);
+  let l = a;
+  for (const id of Lay.SECTIONS) for (const z of Lay.ZONES) { l = Lay.place(l, id, z, 'gear'); assert.deepEqual(all(l), all(a)); }
+  assert.deepEqual(a, Lay.newLayout());
 });

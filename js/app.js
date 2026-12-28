@@ -14,6 +14,7 @@ import { startDroid } from './levels.js';
 import { GEAR, findGear, startingCredits } from './gear.js';
 import { CYBER, findCyber, partCost } from './cyber.js';
 import { isPortrait, readPortrait } from './portrait.js';
+import { SECTIONS, ZONES, across, newLayout, place, readLayout, step } from './layout.js';
 import { connect, Conflict } from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -187,6 +188,7 @@ async function showList() {
 function begin(rec) {
   hit.said = '';
   fight = newFight();
+  loadLayout();
   sheet = { ...rec, savedJson: rec.version ? JSON.stringify(rec.data) : '' };
   drawSheet();
   drawBar();
@@ -431,9 +433,10 @@ function autoSwitch() {
     } }, on ? 'Turn off' : 'Turn on automatic bonuses'));
 }
 
-// The picture and its buttons. The chosen file is shrunk here and never sent anywhere on its own.
+// The picture. The chosen file is shrunk here and never sent anywhere on its own.
 function portrait() {
   const has = !!sheet.data.portrait;
+  const alt = `Picture of ${sheet.data.name || 'the character'}`;
   const file = h('input', { type: 'file', accept: 'image/*', hidden: true, 'aria-label': 'Picture file', onchange: async () => {
     const target = sheet;
     try {
@@ -445,26 +448,39 @@ function portrait() {
     } catch (e) { toast(explain(e)); }
     file.value = '';
   } });
+  const look = async () => {
+    const a = await ask(sheet.data.name || 'Picture', h('img', { class: 'large', src: sheet.data.portrait, alt }),
+      [...(sheet.viewing ? [] : [['Remove picture', 'remove'], ['Change picture', 'change']]), ['Close', null, 'primary']]);
+    if (a === 'change') file.click();
+    if (a === 'remove') { put('portrait', ''); drawSheet(); changed(); }
+  };
   return h('div', { class: has ? 'portrait' : 'portrait empty' },
-    has ? h('img', { src: sheet.data.portrait, alt: `Picture of ${sheet.data.name || 'the character'}` }) : h('div', { class: 'blank' }, 'No picture yet'),
-    h('div', { class: 'choose' },
-      h('button', { type: 'button', onclick: () => file.click() }, has ? 'Change picture' : 'Add picture'), file,
-      has && h('button', { type: 'button', class: 'quiet', onclick: () => { put('portrait', ''); drawSheet(); changed(); } }, 'Remove picture')));
+    has ? act(h('img', { src: sheet.data.portrait, alt }), look, { title: 'See, change or remove the picture' })
+      : h('button', { type: 'button', class: 'blank', onclick: () => file.click() }, 'Add picture'),
+    file);
 }
 
+// The middle of the top row: picture, name and what they are.
 function identity() {
+  return h('section', { class: 'panel identity' }, portrait(),
+    labelled('Character name', field('name')),
+    live(h('p', { class: 'hint' }), (el, c) => { el.textContent = [sheet.data.species, `level ${c.level}`].filter(Boolean).join(', '); }),
+    layoutLinks());
+}
+
+function details() {
   const text = (p, l, cls) => labelled(l, field(p), cls);
-  return panel('Character', 'identity', h('div', { class: 'who' }, portrait(),
+  return panel('Character details', 'details',
     h('div', { class: 'grid' },
-      text('name', 'Character name', 'wide'), text('player', 'Player'), text('campaign', 'Campaign'),
+      text('player', 'Player'), text('campaign', 'Campaign'),
       h('label', { class: 'f' }, h('span', {}, 'Species'), field('species', { list: 'species', after: applySpecies }),
         live(h('small', {}), (el) => {
           const s = R.SPECIES[sheet.data.species];
           el.textContent = !s ? '' : s === 'none' ? 'No ability adjustments' : s.replace(/-/g, '\u2212');
         })),
-      labelled('Species adjustments', field('speciesInScores', { options: [[true, 'Already in my scores'], [false, 'Add them for me']], parse: (v) => v === 'true' }), 'wide'),
       labelled('Size', field('size', { options: Object.keys(R.SIZES) })),
-      ...['age', 'gender', 'height', 'weight', 'eyes', 'hair', 'skin'].map((k) => text(k, k[0].toUpperCase() + k.slice(1))))),
+      labelled('Species adjustments', field('speciesInScores', { options: [[true, 'Already in my scores'], [false, 'Add them for me']], parse: (v) => v === 'true' }), 'wide'),
+      ['age', 'gender', 'height', 'weight', 'eyes', 'hair', 'skin'].map((k) => text(k, k[0].toUpperCase() + k.slice(1)))),
     live(h('p', { class: 'hint traits' }), (el) => {
       const t = SPECIES_TRAITS[sheet.data.species];
       el.textContent = t ? [t.feats.length ? `Bonus feats: ${t.feats.join(', ')}.` : '', ...t.notes].join(' ').trim() : '';
@@ -1169,30 +1185,163 @@ function languages() {
     addButton('languages', () => ({ name: '', literate: false }), 'Add language'));
 }
 
+// ---------- sections that fold and move ----------
+// The arrangement belongs to the person, not the character: it is kept in this browser and used for every sheet.
+
+const layoutKey = () => `sheet-layout:${user?.uid || 'trial'}`;
+let layout = newLayout();
+let modules = {};
+let dragging = null;
+
+function loadLayout() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(layoutKey())); } catch { /* unreadable: use the usual one */ }
+  layout = readLayout(saved);
+}
+function setLayout(next) {
+  layout = next;
+  try { localStorage.setItem(layoutKey(), JSON.stringify(layout)); } catch { /* storage full: it lasts until the page closes */ }
+}
+const fold = (id, folded) => setLayout({ ...layout, folded: { ...layout.folded, [id]: folded } });
+
+// Something to press that also works while an old version is shown, when real buttons are switched off.
+function act(content, fn, props = {}) {
+  return h('span', { role: 'button', tabIndex: 0, ...props, onclick: fn, onkeydown: (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    fn(e);
+  } }, content);
+}
+
+function setFolded(id, folded) {
+  fold(id, folded);
+  const box = modules[id];
+  const el = box.firstElementChild;
+  if (el.tagName === 'DETAILS') { el.open = !folded; return; }
+  box.classList.toggle('folded', folded);
+  box.querySelector('h2 > [role=button]').setAttribute('aria-expanded', String(!folded));
+}
+
+// Wraps a section so that its title folds it. Every section except the droid one also gets a handle to move it.
+function module(id, el, title) {
+  const box = h('div', { class: 'module', 'data-module': id }, el);
+  modules[id] = box;
+  if (el.tagName === 'DETAILS') {
+    el.querySelector('summary').addEventListener('click', () => fold(id, el.open));
+    if (id in layout.folded) el.open = !layout.folded[id];
+  } else {
+    const h2 = el.querySelector('h2');
+    title ||= h2.textContent;
+    h2.replaceChildren(act(h2.textContent, () => setFolded(id, !box.classList.contains('folded')), { class: 'fold', 'aria-expanded': String(!layout.folded[id]) }));
+    box.classList.toggle('folded', !!layout.folded[id]);
+  }
+  if (SECTIONS.includes(id)) {
+    box.append(act('\u2807', () => moveMenu(id, title), {
+      class: 'grip', draggable: true, title: 'Drag to move, or press for choices', 'aria-label': `Move ${title}`,
+      ondragstart: (e) => {
+        dragging = id;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', title);
+        e.dataTransfer.setDragImage(box, box.offsetWidth - 16, 16);
+        setTimeout(() => main.classList.add('dragging')); // changing the page during dragstart cancels the drag
+      },
+      ondragend: () => { dragging = null; main.classList.remove('dragging'); dropLine.remove(); },
+    }));
+  }
+  return box;
+}
+
+const dropLine = h('div', { class: 'drop-line' });
+// Where a dragged section would land: the zone under the pointer and the section it goes in front of.
+function dropSpot(e) {
+  const zone = e.target.closest?.('[data-zone]');
+  if (!zone) return null;
+  const before = [...zone.children].find((m) => {
+    if (!m.dataset.module || m.dataset.module === dragging) return false;
+    const r = m.getBoundingClientRect();
+    return r.height > 0 && e.clientY < r.top + Math.min(r.height / 2, 120);
+  });
+  return { zone, before };
+}
+main.addEventListener('dragover', (e) => {
+  if (!dragging) return;
+  const spot = dropSpot(e);
+  if (!spot) return;
+  e.preventDefault();
+  if (spot.before) { if (dropLine.nextSibling !== spot.before) spot.before.before(dropLine); } else if (spot.zone.lastChild !== dropLine) spot.zone.append(dropLine);
+});
+main.addEventListener('drop', (e) => {
+  if (!dragging) return;
+  e.preventDefault();
+  const spot = dropSpot(e);
+  if (!spot) return;
+  setLayout(place(layout, dragging, spot.zone.dataset.zone, spot.before?.dataset.module));
+  arrange();
+});
+
+// Puts the sections where the layout says, without redrawing them.
+function arrange() {
+  dropLine.remove();
+  for (const z of ZONES) main.querySelector(`[data-zone="${z}"]`).append(...layout.zones[z].map((id) => modules[id]));
+}
+
+async function moveMenu(id, title) {
+  for (;;) {
+    const other = across(layout, id);
+    const a = await ask(`Move ${title}`, h('p', {}, 'On a computer you can also drag the dots beside the title.'),
+      [['Up', 'up'], ['Down', 'down'], ...(other ? [['Other column', 'other']] : []), ['Done', null, 'primary']]);
+    if (!a) return;
+    setLayout(a === 'other' ? other : step(layout, id, a === 'up' ? -1 : 1));
+    arrange();
+    modules[id].scrollIntoView({ block: 'center' });
+  }
+}
+
+function layoutLinks() {
+  const all = (folded) => () => { for (const id of SECTIONS) setFolded(id, folded); };
+  return h('div', { class: 'layout-links' }, act('Fold all', all(true)), act('Unfold all', all(false)),
+    act('Reset layout', async () => {
+      if (!(await ask('Put every section back?', h('p', {}, 'All sections return to their usual place and unfold. Nothing on the character changes.'), [['Cancel', null], ['Reset layout', 'ok', 'primary']]))) return;
+      setLayout(newLayout());
+      drawSheet();
+    }));
+}
+
 function drawSheet() {
   painters = [];
+  modules = {};
   calc = R.calculate(sheet.data);
   const y = scrollY;
   const usesForce = calc.forceLevel > 0 || sheet.data.forceFeats.length || sheet.data.feats.some((f) => f.name === 'Force-Sensitive')
     || sheet.data.forceSkills.some((s) => R.num(s.ranks) || R.num(s.misc));
-  const force = live(h('details', { class: 'force', open: usesForce }, h('summary', {}, 'Force skills and feats'), tradition(), forcePower(),
+  const force = live(h('details', { class: 'force', open: usesForce, 'data-print': usesForce ? '' : null }, h('summary', {}, 'Force skills and feats'), tradition(), forcePower(),
     h('div', { class: 'columns' }, skillTable('forceSkills', 'Force skills', true), feats('forceFeats', 'Force feats', R.FORCE_FEATS))),
   (el) => { el.hidden = isDroid(sheet.data) && !usesForce; });
-  const form = h('fieldset', { class: 'sheet', disabled: !!sheet.viewing },
-    identity(), droid(),
-    h('div', { class: 'columns' },
-      h('div', { class: 'col' }, classes(), abilities(), health(), combat(), ailments(), equipment()),
-      h('div', { class: 'col' }, skillTable('skills', 'Skills', false))),
-    force, craft(),
-    h('div', { class: 'columns' },
-      h('div', { class: 'col' }, feats('feats', 'Feats', R.FEATS), factions(), languages()),
-      h('div', { class: 'col' }, gear(), cybernetics(),
-        classAbilities(),
-        panel('Class features and species traits', 'text', field('features', { type: 'area', label: 'Class features and species traits', rows: 6 })),
-        panel('Notes', 'text', field('notes', { type: 'area', label: 'Notes', rows: 8 })))));
-  main.replaceChildren(form);
+  module('details', details()); module('classes', classes()); module('abilities', abilities()); module('health', health()); module('combat', combat());
+  module('ailments', ailments()); module('equipment', equipment()); module('skills', skillTable('skills', 'Skills', false));
+  module('force', force, 'Force skills and feats'); module('craft', craft());
+  module('feats', feats('feats', 'Feats', R.FEATS)); module('factions', factions()); module('languages', languages());
+  module('gear', gear()); module('cybernetics', cybernetics()); module('class-abilities', classAbilities());
+  module('features', panel('Class features and species traits', 'text', field('features', { type: 'area', label: 'Class features and species traits', rows: 6 })));
+  module('notes', panel('Notes', 'text', field('notes', { type: 'area', label: 'Notes', rows: 8 })));
+  const zone = (name, cls = '') => h('div', { class: `col ${cls}`, 'data-zone': name });
+  main.replaceChildren(h('fieldset', { class: 'sheet', disabled: !!sheet.viewing },
+    h('div', { class: 'columns top' }, zone('top1'), identity(), zone('top2')),
+    module('droid', droid()),
+    h('div', { class: 'columns' }, zone('left'), zone('right')),
+    zone('across', 'across'),
+    h('div', { class: 'columns' }, zone('left2'), zone('right2'))));
+  arrange();
   scrollTo(0, y);
 }
+
+// Folded sections are printed in full.
+let openedToPrint = [];
+window.addEventListener('beforeprint', () => {
+  openedToPrint = [...main.querySelectorAll('details[data-print]:not([open])')];
+  for (const d of openedToPrint) d.open = true;
+});
+window.addEventListener('afterprint', () => { for (const d of openedToPrint) d.open = false; openedToPrint = []; });
 
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && sheet) {

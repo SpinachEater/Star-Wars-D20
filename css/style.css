@@ -117,11 +117,29 @@ dialog::backdrop { background: rgb(22 33 43 / .6); }
 #toast { position: fixed; bottom: 1rem; left: 50%; translate: -50% 0; background: var(--ink); color: #fff; padding: .6rem 1rem; border-radius: 6px; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 90vw; }
 #toast.show { opacity: 1; }
 
-/* the character's picture */
-.who { display: flex; gap: .8rem; align-items: flex-start; } .who > .grid { flex: 1; min-width: 0; }
-.portrait { flex: 0 0 180px; } .portrait img { display: block; max-width: 100%; max-height: 240px; margin: 0 auto; border-radius: 6px; }
-.portrait .blank { display: grid; place-items: center; height: 150px; border: 1px dashed var(--line); border-radius: 6px; color: var(--muted); font-size: .85rem; }
-.portrait .choose { display: flex; flex-direction: column; margin-top: .4rem; }
+/* the top row: 3 parts, 1 part with the picture and name, 3 parts */
+.columns.top { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 3fr); }
+.top .grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); } .top .classes td { min-width: 38px; } .top .classes td.name { min-width: 130px; } .details .hint { margin-top: .5rem; }
+.identity { text-align: center; } .identity input { text-align: center; font-weight: 600; } .identity .hint { margin: .3rem 0 0; }
+.portrait { margin-bottom: .5rem; } .portrait [role=button] { display: block; } .portrait img { display: block; max-width: 100%; max-height: 260px; margin: 0 auto; border-radius: 6px; }
+.portrait .blank { width: 100%; height: 150px; padding: .3rem; border-style: dashed; color: var(--muted); }
+img.large { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto; }
+
+/* sections that fold and move */
+.module { position: relative; min-width: 0; } .module:has(> [hidden]) { display: none; }
+[role=button] { cursor: pointer; }
+.fold { display: block; margin: -.8rem; padding: .8rem 2.4rem .8rem .8rem; } .panel > h2:has(> .fold) { margin-bottom: .6rem; }
+.fold::before { content: "\25BE"; display: inline-block; width: 1.1em; color: var(--muted); }
+.folded .fold::before { content: "\25B8"; } .folded > .panel > h2 { margin-bottom: 0; }
+.grip { position: absolute; top: .35rem; right: .3rem; width: 32px; height: 32px; display: grid; place-items: center; color: var(--muted); cursor: grab; border-radius: 5px; font-size: 1.1rem; user-select: none; }
+.grip:hover { background: var(--soft); color: var(--ink); }
+.layout-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .2rem .8rem; margin-top: .6rem; } .layout-links > * { cursor: pointer; color: var(--muted); font-size: .85rem; text-decoration: underline; }
+.across:empty { display: none; } .dragging .across:empty { display: grid; }
+.dragging [data-zone] { min-height: 70px; outline: 2px dashed var(--line); outline-offset: 3px; border-radius: 8px; align-content: start; }
+.dragging .columns { align-items: stretch; }
+.drop-line { height: 5px; border-radius: 3px; background: var(--gold); }
+.columns > .col .force .columns { grid-template-columns: minmax(0, 1fr); }
+@media screen { .folded > .panel > :not(h2) { display: none !important; } }
 .card:has(img) { display: grid; grid-template-columns: 56px 1fr; column-gap: .8rem; } .card img { grid-row: span 2; width: 56px; height: 56px; object-fit: cover; object-position: top; border-radius: 5px; }
 
 @media (max-width: 860px) {
@@ -134,8 +152,9 @@ dialog::backdrop { background: rgb(22 33 43 / .6); }
   #bar .title { width: 100%; } #bar .title:not(:has(~ #status)) { width: auto; } #bar .brand { text-align: left; min-height: 0; padding: 0; }
   #bar button:not(.brand) { padding: .3rem .6rem; }
   .skills td:nth-child(8), .skills thead th:nth-child(8) { position: sticky; right: 0; background: var(--paper); box-shadow: -6px 0 6px -6px #0004; }
-  .who { flex-direction: column; align-items: stretch; } .portrait { flex: none; } .portrait .blank { height: 70px; }
-  .line { gap: .3rem; }
+  .columns.top { grid-template-columns: minmax(0, 1fr); } .identity { order: -1; display: grid; grid-template-columns: 96px 1fr; gap: 0 .8rem; text-align: left; } .identity input { text-align: left; } .identity .hint { grid-column: auto; }
+  .portrait { grid-row: span 3; margin: 0; } .portrait .blank { height: 96px; } .portrait img { max-height: 130px; } .layout-links { justify-content: start; margin: 0; }
+  .grip { width: 40px; height: 40px; top: 0; right: 0; } .layout-links > * { padding: .3rem 0; }
   .line > b { width: 68px; font-size: .9rem; }
   .sum { gap: .3rem; }
   .sum > output { min-width: 34px; }
@@ -153,7 +172,8 @@ dialog::backdrop { background: rgb(22 33 43 / .6); }
   @page { margin: 10mm; }
   body, main { background: none; font-size: 10px; padding: 0; }
   #bar, #toast, .damage, .fight, .tradition .hint, .goal, .archetype, .class-abilities details, .budget .hint, .notice, .add, .x, .stepper button, .hint, .force:not([open]) { display: none !important; }
-  .portrait .choose, .portrait.empty { display: none; } .who { flex-direction: row; } .portrait { flex: 0 0 130px; } .portrait img { max-height: 170px; }
+  .portrait.empty, .grip, .layout-links, .fold::before { display: none !important; } .columns.top { grid-template-columns: 3fr 1fr 3fr; } .identity { order: 0; display: block; text-align: center; } .identity input { text-align: center; } .identity .portrait { margin-bottom: .3rem; }
+  .fold { margin: 0; padding: 0; }
   .columns { grid-template-columns: 1fr 1fr; }
   .panel { border: 1px solid #999; padding: .4rem; }
   input, select, textarea { border: 0; min-height: 0; padding: 0; appearance: none; font-size: 10px; }
@@ -163,6 +183,7 @@ dialog::backdrop { background: rgb(22 33 43 / .6); }
   .wide:has([data-pick]), .skills td:nth-child(3), .skills th:nth-child(3) { display: none; }
   .skills th, .skills td, .skills th[scope=row], .classes td, .classes td.name { min-width: 0 !important; position: static !important; box-shadow: none !important; }
   .skills input { width: 100%; }
+  .classes td.name { width: 38%; } .classes th, .classes td { padding-inline: 1px; }
   .item, .line, tr { break-inside: avoid; }
 }
 
