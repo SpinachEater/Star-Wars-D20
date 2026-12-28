@@ -794,18 +794,22 @@ function factions() {
 }
 
 function health() {
-  return panel('Vitality and wounds', 'health', h('div', { class: 'grid' },
-    labelled('Current vitality', stepper('vitality.current', 'Current vitality')),
-    h('label', { class: 'f' }, h('span', {}, 'Vitality total'), withWhy((c) => c.vitality, (c) => c.bonus.vitality.why), h('small', {}, 'Dice and Constitution'), number('vitality.max', 'Vitality from dice and Constitution')),
-    labelled('Current wounds', stepper('wounds.current', 'Current wounds')),
-    h('label', { class: 'f' }, h('span', {}, 'Wounds total'), withWhy((c) => c.wounds, (c) => c.bonus.wounds.why), h('small', {}, 'Constitution + misc.'), number('wounds.misc')),
-    labelled('Vitality die', out(() => sheet.data.classes.map((c) => R.findClass(c)?.die).filter(Boolean).join(', ') || 'See class')),
-    labelled('Fatigued', field('fatigued', { type: 'check' }))),
-  live(h('p', { id: 'condition', role: 'status' }), (el) => {
-    const [name, text] = Health.condition(sheet.data);
-    el.replaceChildren(h('b', {}, name), text ? `. ${text}` : '');
-    el.className = name === 'Able to act' ? '' : 'bad';
-  }), damageBox());
+  const total = (label, get, why) => h('label', { class: 'f' }, h('span', {}, 'Total'), withWhy(get, why, label));
+  return panel('Vitality and wounds', 'health', h('div', { class: 'vitals' },
+    h('div', { class: 'grid' },
+      labelled('Current vitality', stepper('vitality.current', 'Current vitality')),
+      total('Vitality total', (c) => c.vitality, (c) => c.bonus.vitality.why),
+      labelled('Dice and Con', number('vitality.max', 'Vitality from dice and Constitution')),
+      labelled('Vitality die', out(() => [...new Set(sheet.data.classes.map((c) => R.findClass(c)?.die).filter(Boolean))].join(', ') || 'See class')),
+      labelled('Current wounds', stepper('wounds.current', 'Current wounds')),
+      total('Wounds total', (c) => c.wounds, (c) => c.bonus.wounds.why),
+      labelled('Misc.', number('wounds.misc', 'Wounds misc., added to Constitution')),
+      labelled('Fatigued', field('fatigued', { type: 'check' }))),
+    live(h('p', { id: 'condition', role: 'status' }), (el) => {
+      const [name, text] = Health.condition(sheet.data);
+      el.replaceChildren(h('b', {}, name), text ? h('span', {}, text) : '');
+      el.className = name === 'Able to act' ? '' : 'bad';
+    })), damageBox());
 }
 
 function combat() {

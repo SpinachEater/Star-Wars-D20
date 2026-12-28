@@ -90,7 +90,14 @@ output[title]:not([title='']) { text-decoration: underline dotted; text-underlin
 .budget p { margin: 0; } .budget .due { margin: 0 0 .5rem; font-size: .85rem; } small.bad { color: var(--bad); display: block; } .feat { margin-bottom: .4rem; } .feat .row { margin-bottom: 0; }
 .goal { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .8rem; } .goal ul { list-style: none; margin: .5rem 0 0; padding: 0; font-size: .9rem; }
 .is-true span { color: #1d6b3a; } .is-false { font-weight: 600; } .is-false span { color: var(--bad); }
-#condition { margin: .6rem 0; } #condition.bad { font-weight: 400; } .damage { border-top: 1px solid var(--soft); padding-top: .6rem; } .damage .row { max-width: 340px; } .damage button { white-space: nowrap; }
+/* vitality on top, wounds below, and at the right what state the character is in */
+.panel.health { container-type: inline-size; }
+.vitals { display: grid; grid-template-columns: minmax(0, 1fr) minmax(6.8rem, 23%); gap: .6rem; }
+.vitals > .grid { grid-template-columns: minmax(116px, 1.6fr) minmax(0, .8fr) minmax(0, 1.1fr) minmax(0, .9fr); margin: 0; }
+#condition { margin: 0; display: flex; flex-direction: column; justify-content: center; text-align: center; padding: .4rem; border: 1px solid var(--rule); border-radius: 6px; } #condition b { font-size: 1.1rem; } #condition span { font-size: .8rem; }
+#condition.bad { font-weight: 400; border-color: currentColor; }
+.health .damage { display: flex; flex-wrap: wrap; gap: 0 1rem; margin-top: .6rem; } .health .damage .row { flex: 1 1 200px; order: -1; } .health .damage .inline { margin: 0; } .health .damage .hint { flex-basis: 100%; margin-top: .4rem; }
+@container (max-width: 430px) { .vitals { grid-template-columns: minmax(0, 1fr); } #condition { flex-direction: row; flex-wrap: wrap; gap: 0 .5rem; align-items: baseline; } } .damage { border-top: 1px solid var(--soft); padding-top: .6rem; } .damage .row { max-width: 340px; } .damage button { white-space: nowrap; }
 .fight { border-top: 1px solid var(--line); margin-top: .8rem; padding-top: .6rem; } .fight h3 { font-size: .95rem; margin: 0 0 .4rem; } .fight .inline { display: inline-block; margin: .5rem .8rem 0 0; } #round p { margin: .3rem 0 0; }
 .hint { grid-column: 1 / -1; margin: .3rem 0 .6rem; }
 .hint { margin: 0 0 .4rem; font-size: .85rem; color: var(--muted); }
