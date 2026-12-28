@@ -559,8 +559,8 @@ function archetype() {
 // Abilities per class: what you have, then what is still to come.
 function classAbilities() {
   const line = (a) => h('li', {}, h('span', { class: 'at' }, String(a.level)), h('span', {}, h('b', {}, a.name), a.note && `: ${a.note}`, a.by && h('small', {}, ` in place of ${a.by.toLowerCase()}`)));
-  return panel('Class abilities', 'class-abilities',
-    live(h('div', { id: 'class-abilities' }), (el) => {
+  return sidebar('powers', 'Class abilities',
+    live(h('div', { class: 'class-abilities' }), (el) => {
       const open = new Set([...el.querySelectorAll('details[open]')].map((d) => d.dataset.cls));
       const all = R.abilityList(sheet.data);
       el.replaceChildren(...(all.length ? all : [null]).map((g) => {
@@ -616,35 +616,38 @@ function droid() {
   (el) => { el.hidden = !isDroid(sheet.data); });
 }
 
-// Sidebars, each opened by a tab on the edge of the screen: future class choices at the left, the species at the right.
-// One is open at a time, so the sheet between them keeps its room.
-const SIDES = ['planner', 'traits'];
+// Sidebars, each opened by a tab on the edge of the screen: future class choices at the left, what the character can do
+// at the right. One is open at a time, so the sheet between them keeps its room.
+const SIDES = ['planner', 'traits', 'powers', 'class-features'];
 const sideOpen = (id) => layout.folded[id] === false;
 function showSide(id, open) {
   for (const x of SIDES) {
     const on = x === id && open;
     fold(x, !on);
     $(`#${x}`).hidden = !on;
-    $(`#${x}-button`).hidden = on;
+    const tab = $(`#${x}-button`);
+    tab.setAttribute('aria-expanded', String(on));
+    if (x === 'planner') tab.hidden = on; // its panel covers the tab; the ones at the right move along with theirs
   }
   (open ? $(`#${id} select, #${id} .x`) : $(`#${id}-button`)).focus({ preventScroll: true });
 }
-const sideTab = (id, title, hint) => h('button', { type: 'button', id: `${id}-button`, class: 'side-tab', hidden: sideOpen(id), title: hint, onclick: () => showSide(id, true) }, title);
+const sideTab = (id, title, hint) => h('button', { type: 'button', id: `${id}-button`, class: 'side-tab', 'aria-expanded': String(sideOpen(id)), hidden: id === 'planner' && sideOpen(id), title: hint, onclick: () => showSide(id, !sideOpen(id)) }, title);
 const sidebar = (id, title, ...content) => h('aside', { id, class: 'side', 'aria-label': title, hidden: !sideOpen(id) },
   h('h2', {}, title),
   act('\u00d7', () => showSide(id, false), { class: 'x', 'aria-label': `Close ${title}`, title: 'Close' }),
   content);
 
 function speciesTraits() {
-  return sidebar('traits', 'Species traits', live(h('div', {}), (el) => {
+  return sidebar('traits', 'Species traits', live(h('div', { class: 'known' }), (el) => {
     const { species } = sheet.data;
     const t = SPECIES_TRAITS[species];
     const list = (title, items) => (items?.length ? [h('h3', {}, title), h('ul', {}, items.map((x) => h('li', {}, x)))] : []);
     const lines = [...list('Bonus feats', t?.feats), ...list('Traits', t?.notes)];
     el.replaceChildren(h('p', {}, h('b', {}, species || 'No species yet')),
       ...(lines.length ? lines : [h('p', { class: 'hint' }, species ? 'The sheet has no bonus feats or traits for this species.' : 'Pick a species in Character details to see its bonus feats and traits.')]));
-  }));
+  }), h('h3', {}, 'More traits'), field('traits', { type: 'area', label: 'More traits', rows: 8, placeholder: 'Write any other traits here' }));
 }
+const classFeatures = () => sidebar('class-features', 'Class features', field('features', { type: 'area', label: 'Class features', rows: 20, placeholder: 'Write your class features here' }));
 
 function planner() {
   return sidebar('planner', 'Class planner',
@@ -1284,10 +1287,10 @@ function loadLayout() {
   layout = view === 'all' ? readLayout(saved) : saved?.zones ? readLayout(saved, []) : newLayout(view);
 }
 function showView(id) {
-  const { planner, traits } = layout.folded; // the sidebars stay as they are
+  const sides = SIDES.map((x) => [x, layout.folded[x]]); // the sidebars stay as they are
   keepView(id);
   loadLayout();
-  for (const [k, v] of Object.entries({ planner, traits })) if (v !== undefined) layout.folded[k] = v; else delete layout.folded[k];
+  for (const [k, v] of sides) if (v !== undefined) layout.folded[k] = v; else delete layout.folded[k];
   drawSheet();
   drawBar();
   scrollTo(0, 0);
@@ -1436,7 +1439,7 @@ function drawSheet() {
   calc = R.calculate(sheet.data);
   document.body.dataset.side = calc.darkSide;
   const y = scrollY;
-  const planY = $('#planner')?.scrollTop || 0;
+  const sideY = SIDES.map((x) => $(`#${x}`)?.scrollTop || 0);
   const usesForce = calc.forceLevel > 0 || sheet.data.forceFeats.length || sheet.data.feats.some((f) => f.name === 'Force-Sensitive')
     || sheet.data.forceSkills.some((s) => R.num(s.ranks) || R.num(s.misc));
   const force = live(h('details', { class: 'force', open: usesForce, 'data-print': usesForce ? '' : null }, h('summary', {}, 'Force skills and feats'), tradition(), forcePower(),
@@ -1446,8 +1449,7 @@ function drawSheet() {
   module('ailments', ailments()); module('equipment', equipment()); module('skills', skillTable('skills', 'Skills', false));
   module('force', force, 'Force skills and feats'); module('craft', craft());
   module('feats', feats('feats', 'Feats', R.FEATS)); module('factions', factions()); module('languages', languages());
-  module('gear', gear()); module('cybernetics', cybernetics()); module('class-abilities', classAbilities());
-  module('features', panel('Class features and species traits', 'text', field('features', { type: 'area', label: 'Class features and species traits', rows: 6 })));
+  module('gear', gear()); module('cybernetics', cybernetics());
   module('notes', panel('Notes', 'text', field('notes', { type: 'area', label: 'Notes', rows: 8 })));
   // The container at the top always holds these three. It folds as a whole, and they stay open inside it.
   const fixed = (id, el) => h('div', { class: 'module', 'data-module': id }, el);
@@ -1463,18 +1465,22 @@ function drawSheet() {
   const zone = (name, cls = '') => h('div', { class: `col ${cls}`, 'data-zone': name });
   main.replaceChildren(h('div', { class: 'side-tabs' },
     sideTab('planner', 'Class planner', 'Archetype and prestige class requirements'),
-    sideTab('traits', 'Species traits', 'Bonus feats and traits of the species')),
+    h('div', { class: 'right-tabs' },
+      sideTab('traits', 'Species traits', 'Bonus feats and traits of the species'),
+      sideTab('powers', 'Class abilities', 'What your classes give you, level by level'),
+      sideTab('class-features', 'Class features', 'Your own notes about class features'))),
     h('fieldset', { class: 'sheet', disabled: !!sheet.viewing },
-    planner(), speciesTraits(),
+    planner(),
     top,
     zone('over', 'across'),
     h('div', { class: 'columns' }, zone('left'), zone('right')),
     zone('across', 'across'),
     h('div', { class: 'columns' }, zone('left2'), zone('right2')),
+    h('div', { class: 'right-sides' }, classAbilities(), speciesTraits(), classFeatures()),
     h('div', { id: 'away', hidden: true })),
     h('p', { id: 'put-away' }));
   arrange();
-  $('#planner').scrollTop = planY;
+  SIDES.forEach((x, i) => { $(`#${x}`).scrollTop = sideY[i]; });
   scrollTo(0, y);
 }
 

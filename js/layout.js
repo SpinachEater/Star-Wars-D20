@@ -7,7 +7,7 @@ const START = {
   right: ['abilities', 'skills'],
   across: ['force', 'craft'],
   left2: ['feats', 'factions', 'languages'],
-  right2: ['gear', 'cybernetics', 'class-abilities', 'features', 'notes'],
+  right2: ['gear', 'cybernetics', 'notes'],
 };
 export const ZONES = Object.keys(START);
 export const SECTIONS = Object.values(START).flat();
@@ -19,13 +19,13 @@ const copy = (zones) => Object.fromEntries(ZONES.map((z) => [z, [...zones[z]]]))
 export const VIEWS = {
   all: { name: 'All information', zones: START },
   combat: { name: 'Combat', folded: { top: true }, zones: {
-    left: ['health', 'equipment'], right: ['combat', 'abilities'], across: ['force'], left2: ['feats', 'ailments'], right2: ['class-abilities', 'features', 'gear'] } },
+    left: ['health', 'equipment'], right: ['combat', 'abilities'], across: ['force'], left2: ['feats', 'ailments'], right2: ['gear'] } },
   roleplay: { name: 'Roleplay', zones: {
-    over: ['droid'], left: ['abilities', 'languages', 'factions'], right: ['skills'], across: ['force'], left2: ['gear', 'notes'], right2: ['class-abilities', 'features'] } },
+    over: ['droid'], left: ['abilities', 'languages', 'factions'], right: ['skills'], across: ['force'], left2: ['gear'], right2: ['notes'] } },
   travel: { name: 'Traveling', folded: { top: true }, zones: {
     over: ['craft'], left: ['skills'], right: ['health', 'gear', 'languages', 'notes'] } },
   rest: { name: 'Resting', folded: { top: true }, zones: {
-    left: ['health', 'ailments', 'cybernetics', 'gear'], right: ['abilities', 'skills'], left2: ['class-abilities'], right2: ['notes'] } },
+    left: ['health', 'ailments', 'cybernetics', 'gear', 'notes'], right: ['abilities', 'skills'] } },
 };
 
 const empty = () => Object.fromEntries(ZONES.map((z) => [z, []]));

@@ -869,7 +869,7 @@ export function newCharacter(name = '') {
     craft: [], // ships and vehicles, rows made by newCraft in ships.js
     cybernetics: [], // [{base, name, duplicate, shielded, side}]
     oldRepublic: false, // before the Empire, which changes starting credits
-    gear: [], credits: 0, languages: [], features: '', notes: '',
+    gear: [], credits: 0, languages: [], features: '', traits: '', notes: '',
   };
 }
 
