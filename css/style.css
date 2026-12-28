@@ -4,6 +4,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+#backdrop { display: none; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.4 "Segoe UI", system-ui, sans-serif; }
 h1 { font-size: 1.6rem; margin: 0 0 .5rem; }
 h2 { font-size: 1rem; margin: 0 0 .6rem; }
