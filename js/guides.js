@@ -167,7 +167,7 @@ export function makeGuides({ h, ask }) {
     const base = () => { const c = L.startCharacter(choice); finished(choice.feats).forEach((f) => L.addFeat(c, f)); return c; };
     const skills = spender(() => {
       const c = base();
-      return { c, className: choice.className, points: R.levelPoints(c.classes[0], R.abilityMod(R.calculate(c).ability.int.base), c.species, true) };
+      return { c, className: choice.className, points: R.levelPoints(c, c.classes[0], R.abilityMod(R.calculate(c).ability.int.base), true) };
     }, choice.added, refresh);
     const rollScores = () => {
       const pool = keys.map(() => { const d = [roll(6), roll(6), roll(6), roll(6)].sort((a, b) => b - a); return d[0] + d[1] + d[2]; }).sort((a, b) => b - a);
@@ -226,7 +226,8 @@ export function makeGuides({ h, ask }) {
     drawScores();
     refresh();
     const answer = ask('New character', [
-      step('Name', h('input', { 'aria-label': 'New character name', oninput: (e) => { choice.name = e.target.value; } })),
+      step('Name', h('input', { 'aria-label': 'New character name', oninput: (e) => { choice.name = e.target.value; } }),
+        h('label', { class: 'inline' }, h('input', { type: 'checkbox', 'aria-label': 'Use the house rules', onchange: (e) => { choice.house = e.target.checked; clear(); refresh(); } }), ' Use the house rules (merged skills, revised Tech Specialist)')),
       step('Species', pickFrom('New character species', Object.keys(R.SPECIES), 'species'), traits),
       step('Class', pickFrom('New character class', Object.keys(R.CLASSES), 'className'), classText),
       step('Ability scores', h('select', { 'aria-label': 'Score method', onchange: (e) => useMethod(e.target.value) },

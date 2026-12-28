@@ -1,6 +1,7 @@
 import * as R from './rules.js';
 import { SPECIES_TRAITS, WEAPON_GROUPS, WEAPONS, ARMOR, PRESTIGE, ARCHETYPES } from './data.js';
 import { makeGuides, prestigeGroups } from './guides.js';
+import { CRAFTS } from './house.js';
 import * as Health from './health.js';
 import { attackRound, newFight } from './fight.js';
 import { connect, Conflict } from './store.js';
@@ -444,6 +445,8 @@ function identity() {
       el.hidden = !missing.length;
     }),
     autoSwitch(),
+    h('label', { class: 'inline' }, h('input', { type: 'checkbox', 'data-path': 'house', checked: sheet.data.house, onchange: (e) => { R.setHouse(sheet.data, e.target.checked); drawSheet(); changed(); } }),
+      ' House rules: Acrobatics, Perception and Stealth in place of the separate skills, and the revised Tech Specialist'),
     h('datalist', { id: 'species' }, Object.keys(R.SPECIES).map((s) => h('option', { value: s }))));
 }
 
@@ -477,7 +480,7 @@ function archetype() {
   return h('div', { class: 'archetype' },
     labelled('Archetype (optional)', h('select', { 'aria-label': 'Archetype', 'data-path': 'archetype', onchange: (e) => { put('archetype', e.target.value); put('variants', []); drawSheet(); changed(); } },
       [['', 'None'], ...Object.keys(ARCHETYPES).map((n) => [n, n])].map(([v, t]) => h('option', { value: v, selected: v === sheet.data.archetype }, t)))),
-    a && h('p', { class: 'hint' }, `Class by level: ${steps.map((s) => `${s.from === s.to ? s.from : `${s.from}–${s.to}`} ${s.cls}`).join(', ')}. Hero's Guide, page ${a.page}.`),
+    a && h('p', { class: 'hint' }, `Class by level: ${steps.map((s) => `${s.from === s.to ? s.from : `${s.from}–${s.to}`} ${s.cls}`).join(', ')}. ${a.from}.`),
     a && live(h('p', { class: 'hint', id: 'next-class' }), (el) => {
       const next = R.nextInArchetype(sheet.data);
       el.textContent = next ? `Next level: ${next}.` : 'Your class levels do not follow this path, which is fine: the swaps below still work.';
@@ -709,6 +712,7 @@ function skillTable(path, title, force) {
   const info = force ? R.getForceSkill : R.getSkill;
   const result = (c, i) => (force ? c.forceSkills : c.skills)[i];
   const rows = list.map((s, i) => {
+    if (!force && R.isHidden(sheet.data, s.name)) return null;
     const known = info(s.name);
     const ability = known ? known.ability : s.ability;
     const extra = known && !force && list.filter((o) => o.name === s.name).length > 1;
@@ -716,7 +720,7 @@ function skillTable(path, title, force) {
     const tr = h('tr', {},
       h('th', { scope: 'row' },
         known ? h('span', {}, s.name, known.dark && h('abbr', { title: 'Using this skill earns a dark side point' }, ' ◆')) : field(`${p}.name`, { label: 'Skill name', placeholder: 'Skill name' }),
-        (known?.spec || extra) && field(`${p}.spec`, { label: `${s.name} specialty`, placeholder: 'Specialty' }),
+        (known?.spec || extra) && field(`${p}.spec`, { label: `${s.name} specialty`, placeholder: 'Specialty', list: s.name === 'Craft' ? 'list-crafts' : null }),
         force && known && h('small', {}, ` ${known.feat}`)),
       h('td', {}, known ? (ability ? ability.toUpperCase() : 'None') : field(`${p}.ability`, { label: 'Key ability', options: R.ABILITIES.map(([k]) => [k, k.toUpperCase()]) })),
       h('td', {}, field(`${p}.cls`, { label: `${s.name} class skill`, options: force ? [['', 'Class'], ['cross', 'Cross']] : [['', 'Auto'], ['class', 'Class'], ['cross', 'Cross']] })),
@@ -753,6 +757,7 @@ function skillTable(path, title, force) {
       sheet.data.classes.length > 1 && ' Ranks bought while levelling in a class that does not have the skill also cost 2, which is not counted here.'));
   return panel(title, `skills ${path}`, budget, h('p', { class: 'hint' }, max, force ? '. – means you cannot use it yet: it needs the feat shown beside it, or a rank first.' : '. Class skills are bold; – means it needs a rank first.'),
     h('div', { class: 'scroll' }, h('table', {}, th('Skill', 'Key', 'Class', 'Ranks', 'Mod.', 'Bonus', 'Misc.', 'Total', ''), h('tbody', {}, rows))),
+    !force && h('datalist', { id: 'list-crafts' }, CRAFTS.map((n) => h('option', { value: n }))),
     pick);
 }
 

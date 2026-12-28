@@ -303,7 +303,7 @@ test('armor: filling in from the book', () => {
 // ---------- 4. prestige classes ----------
 
 test('prestige: tables are complete and every name is real', () => {
-  assert.equal(Object.keys(PRESTIGE).length, 68);
+  assert.equal(Object.keys(PRESTIGE).length, 71);
   for (const [n, p] of Object.entries(PRESTIGE)) {
     const levels = p.bab.length;
     assert.ok(levels === 10 || levels === 5, n);
@@ -786,7 +786,7 @@ test('abilities: every class has a list that fits its levels, feats and lightsab
 });
 
 test('archetypes: paths are 20 real levels and every swap replaces something real', () => {
-  assert.equal(Object.keys(ARCHETYPES).length, 11);
+  assert.equal(Object.keys(ARCHETYPES).length, 12);
   for (const [name, a] of Object.entries(ARCHETYPES)) {
     assert.equal(a.path.length, 20, name);
     assert.equal(a.variants.length, 3, name);
@@ -815,4 +815,42 @@ test('archetypes: next class, swapped abilities, bonuses, feats and free choices
   assert.ok(!R.grantedFeats(officer).some((f) => f.name.startsWith('Armor')));
   assert.ok(R.grantedFeats(pick('Rebel Officer', [{ name: 'Soldier', level: 4 }, { name: 'Noble', level: 1 }], 'Rebel Training')).some((f) => f.name === 'Rebel Training'));
   assert.deepEqual(R.normalize(JSON.parse(JSON.stringify(officer))), officer);
+});
+
+// ---------- 19. house rules ----------
+
+test('house rules: merged skills take the best part, and switching off brings the old rows back', () => {
+  const c = hero({ classes: [{ name: 'Scout', level: 5 }], feats: [{ name: 'Stealthy', detail: '' }] });
+  c.skills.find((s) => s.name === 'Hide').ranks = 5;
+  c.skills.find((s) => s.name === 'Move Silently').ranks = 8;
+  const before = R.calculate(c).points.spent;
+  R.setHouse(c, true);
+  const out = R.calculate(c);
+  assert.equal(skill(c, out, 'Stealth').total, 10);
+  assert.equal(skill(c, out, 'Stealth').isClass, true);
+  assert.equal(skill(c, out, 'Hide').hidden, true);
+  assert.equal(out.points.spent, 8);
+  assert.deepEqual(R.checkNeeds(c, out, { skills: { Hide: 8, 'Move Silently': 8 } }).map((l) => l.ok), [true, true]);
+  R.setHouse(c, false);
+  assert.equal(R.calculate(c).points.spent, before);
+  assert.equal(skill(c, R.calculate(c), 'Stealth').hidden, true);
+  R.setHouse(c, true);
+  assert.equal(c.skills.filter((s) => s.name === 'Stealth').length, 1);
+  assert.deepEqual(R.normalize(JSON.parse(JSON.stringify(c))), c);
+});
+
+test('house rules: revised Tech Specialist, classes and Jedi Sentinel', () => {
+  const tech = (house) => hero({ house, classes: [{ name: 'Tech Specialist', level: 6 }] });
+  assert.equal(R.calculate(tech(true)).points.earned - R.calculate(tech(false)).points.earned, 18);
+  const due = (h) => R.dueFeats(tech(h), 6).filter((d) => d.from.startsWith('Tech')).length;
+  assert.deepEqual([due(false), due(true)], [1, 3]);
+  assert.equal(R.abilityList(tech(true))[0].list.filter((a) => a.name === 'Bonus feat').length, 4);
+  const at = (name, level) => { const r = R.classRow({ name, level }); return [r.bab, r.fort, r.ref, r.will, r.def, r.rep]; };
+  assert.deepEqual(at('Dark Side Assassin', 10), [7, 3, 7, 5, 5, 4]);
+  assert.deepEqual(at('Jedi Watchman', 5), [3, 3, 4, 4, 3, 2]);
+  assert.deepEqual(at('Jedi Artisan', 5), [3, 1, 3, 4, 3, 2]);
+  const s = hero({ archetype: 'Jedi Sentinel', classes: [{ name: 'Jedi Consular', level: 1 }] });
+  assert.equal(skill(s, R.calculate(s), 'Hide').isClass, false);
+  s.variants = [{ name: 'Unorthodox Training' }];
+  assert.deepEqual(['Hide', 'Diplomacy', 'Knowledge'].map((n) => skill(s, R.calculate(s), n).isClass), [true, false, true]);
 });

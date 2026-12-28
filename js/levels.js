@@ -35,7 +35,7 @@ export function levelPlan(c, className) {
   }
   return {
     level: after.level, die: dieSize(row), warnings, blocked: after.level > 20 || after.level === before.level,
-    points: R.levelPoints(row, R.abilityMod(before.ability.int.base), c.species),
+    points: R.levelPoints(c, row, R.abilityMod(before.ability.int.base)),
     ability: after.level % 4 === 0,
     due: after.due.filter((d) => { const i = left.indexOf(d.from + d.kind); if (i >= 0) { left.splice(i, 1); return false; } return true; }),
     free: after.granted.filter((g) => !before.feats.some((f) => R.sameFeat(f, g))),
@@ -60,9 +60,10 @@ export function addFeat(c, feat) {
 export function rankPrice(c, out, path, i, className) {
   const row = c[path][i];
   const calc = out[path][i];
+  if (calc.hidden) return { step: 1, max: 0, closed: true };
   if (path === 'forceSkills') return { step: calc.isClass ? 1 : 0.5, max: calc.max, closed: !!calc.locked };
   const info = R.getSkill(row.name);
-  const inClass = row.cls ? row.cls === 'class' : !!info && (R.isClassSkill(className, info) || !!SPECIES_TRAITS[c.species]?.classSkills?.includes(row.name));
+  const inClass = row.cls ? row.cls === 'class' : R.hasClassSkill(c, className, info);
   return { step: inClass ? 1 : 0.5, max: calc.max, closed: false };
 }
 export const pointsSpent = (c, out, added, className) => Object.entries(added).reduce((t, [key, points]) => {
@@ -124,6 +125,7 @@ export function startCharacter(choice) {
   c.languages = traits.languages.map(([name, literate]) => ({ name, literate }));
   c.weapons = R.naturalWeapons(choice.species);
   c.classes = [{ name: choice.className, level: 1 }];
+  if (choice.house) R.setHouse(c, true);
   for (const [k, v] of Object.entries(choice.scores)) c.abilities[k].score = v;
   return c;
 }

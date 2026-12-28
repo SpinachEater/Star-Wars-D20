@@ -49,8 +49,8 @@ const pc = (book, die, points, table, skills, needs, abilities, more = {}) => {
   const [bab, fort, ref, will, def, rep] = table.split(' ').map(digits);
   const all = read(abilities);
   const due = all.filter(([, a]) => [BONUS, EMPH, 'Exotic Weapon Proficiency'].includes(a));
-  const { feats = [], gives = [], ...rest } = more;
-  return { prestige: true, book, die, points, bab, fort, ref, will, def, rep, skills: skills.split(', '), needs, gives: [...feats.map((f) => [1, f]), ...gives], due, abilities: all, ...rest };
+  const { feats = [], gives = [], extraDue = [], ...rest } = more;
+  return { prestige: true, book, die, points, bab, fort, ref, will, def, rep, skills: skills.split(', '), needs, gives: [...feats.map((f) => [1, f]), ...gives], due: [...due, ...extraDue], abilities: all, ...rest };
 };
 const FORCE = { force: true };
 const JEDI = { force: true, jedi: true };
@@ -265,6 +265,19 @@ export const EXTRA_PRESTIGE = {
     'Climb, Craft, Hide, Intimidate, Jump, Knowledge, Listen, Move Silently, Profession, Sense Motive, Spot, Survival, Swim, Treat Injury',
     { species: ['Noghri'], bab: 5, skills: { Hide: 6, Listen: 6, 'Move Silently': 6, Spot: 6 }, feats: ['Endurance', 'Improved Initiative', 'Martial Arts'], rep: 5, gm: ['Has the uncanny dodge ability'] },
     "1 Harm's way, bonus feat; 2 Noghri martial arts; 3 Bonus feat; 4 Sneak attack +2d6; 5 Weapon Specialization, bonus feat", { feats: wgp('primitive', 'simple') }),
+  'Jedi Artisan': pc('House rules', 'd6', 6, '01223 00111 12223 23344 12223 01112',
+    'Appraise, Balance, Computer Use, Craft, Disable Device, Knowledge, Profession, Read/Write Language, Repair, Speak Language, Spot',
+    { bab: 5, skills: { 'Craft:lightsaber': 10, 'Knowledge:jedi': 8 }, feats: ['Force-Sensitive', 'Alter', 'Control', 'Sense'], jedi: 1, gm: ['Has built a lightsaber and has a mentor to teach the ways of the artisan'] },
+    '1 Mastercraft lightsaber +1, deflect (defense +1); 2 Increase lightsaber damage; 3 Lightsaber mastery, mastercraft lightsaber +2; 4 Material mastery, deflect (attack); 5 Mastercraft lightsaber +3', { ...JEDI, gives: [[1, 'Skill Emphasis (Craft (lightsaber))']], saber: [2], extraDue: [[3, BONUS]] }),
+  'Jedi Watchman': pc('House rules', 'd8', 6, '01233 12223 23344 23344 12223 01112',
+    'Climb, Computer Use, Craft, Disable Device, Gather Information, Hide, Intimidate, Knowledge, Listen, Move Silently, Pilot, Profession, Search, Sense Motive, Spot, Survival',
+    { jedi: 4, skills: { 'Affect Mind': 7, 'Gather Information': 7, Hide: 7, 'Move Silently': 7 }, gm: ['Has approval from the Jedi Council'] },
+    '1 Bonus feat, danger sense; 2 Force camouflage; 3 Bonus feat; 4 Increase lightsaber damage; 5 Subtle camouflage', { ...JEDI, saber: [4] }),
+  'Dark Side Assassin': pc('House rules', 'd8', 6, '0123345667 0011122233 2334455667 1222334445 1222334445 0011223344',
+    'Balance, Bluff, Computer Use, Craft, Disable Device, Disguise, Escape Artist, Gather Information, Hide, Knowledge, Listen, Move Silently, Pilot, Profession, Search, Spot, Tumble',
+    { bab: 3, skills: { Bluff: 6, Disguise: 4, Hide: 6, 'Move Silently': 6 }, feats: ['Exotic Weapon Proficiency', 'Force-Sensitive'], dsp: 4 },
+    '1 Force training, sneak attack +1d6; 2 Signature weapon (attack +1); 3 Force training; 4 Sneak attack +2d6; 5 Force training; 6 Force camouflage; 7 Sneak attack +3d6; 8 Signature weapon (damage +1d6); 9 Uncanny dodge (Dex bonus); 10 Sneak attack +4d6',
+    { ...FORCE, feats: wgp('blaster pistols', 'blaster rifles'), extraDue: [1, 3, 5].map((l) => [l, 'Force training (Alter, Control or Sense)']) }),
 };
 
 export const CLASS_ABILITIES = {
@@ -289,6 +302,10 @@ const NOTES = {
   'Increase lightsaber damage': 'already added to your lightsaber damage', 'Jedi Knight': 'free Knight feat', Healing: 'better use of the Force healing skills', Block: 'block with the lightsaber when attacked in melee',
   'Target bonus': 'bonus against one chosen target', 'Sneak attack': 'extra damage when the target loses its Dexterity bonus or is flanked', Contact: 'a contact who helps with information or skills',
   'Inspire fear': 'enemies who hear you take this penalty', Minions: 'you attract followers', 'Exceptional minions': 'more and better followers', 'Weapon Specialization': '+2 damage with a chosen weapon',
+  // house rules
+  'Mastercraft lightsaber': 'build or upgrade a mastercraft lightsaber; final Craft DC 25, or 30 for +3', 'Lightsaber mastery': 'a bonus feat: Weapon Focus or Weapon Finesse with the lightsaber',
+  'Material mastery': 'build a lightsaber casing from any inorganic material', 'Danger sense': 'add your class level to Wisdom checks against surprise', 'Force camouflage': 'attack action and 3 vitality a round: +10 Hide, and attacks on you miss 20% of the time',
+  'Subtle camouflage': 'keep using Force Stealth while camouflaged', 'Signature weapon': 'the bonus applies with one chosen exotic weapon',
   // extra books
   'Personal design': '+4 Repair on items you designed; from 4th level also Computer Use', Efficiency: 'bonus on Craft checks for daily progress', 'Structural analysis': 'Knowledge DC 15 gives this bonus on Demolitions, Disable Device and attacks against a structure or vessel',
   'Solid construction': 'the final Craft check is 5 easier', Ambush: '+3 on your first attack against a flat-footed target', Decoy: '+5 Disguise when standing in for your client', "Harm's way": 'take a hit meant for someone beside you',
@@ -319,12 +336,12 @@ export function abilityNote(name) {
 
 const LETTERS = {
   N: 'Noble', S: 'Scout', L: 'Soldier', R: 'Scoundrel', C: 'Jedi Consular', T: 'Tech Specialist', F: 'Fringer', A: 'Force Adept',
-  O: 'Officer', E: 'Elite Trooper', I: 'Infiltrator',
+  O: 'Officer', J: 'Jedi Investigator', E: 'Elite Trooper', I: 'Infiltrator',
 };
 // path: the class to take at each of the 20 levels.
-const arch = (page, path, variants) => ({ page, path: [...path].map((l) => LETTERS[l]), variants });
+const arch = (page, path, variants) => ({ from: page ? `Hero's Guide, page ${page}` : 'House rules', page, path: [...path].map((l) => LETTERS[l]), variants });
 // A variant swaps an ability of one class for another. drops: the ability it replaces (at the class levels in `levels`, or all).
-// bonus: [target, [[class level, amount], …]]. noFeats: the starting feats of the class are given up. gives: a feat.
+// skills: {add, remove} change the class skills. bonus: [target, [[class level, amount], …]]. noFeats: the starting feats of the class are given up. gives: a feat.
 const swap = (name, cls, drops, text, more = {}) => ({ name, cls, drops, text, ...more });
 
 export const ARCHETYPES = {
@@ -379,8 +396,14 @@ export const ARCHETYPES = {
     swap('Spirit Counsel', 'Fringer', 'Bonus class skill', '+2 Farseeing each time, up to +6 at 17th level.', { bonus: ['Farseeing', [[1, 2], [4, 2], [8, 2]]] }),
   ]),
   'Urban Adept': arch(30, 'ANAANAANAANAANAANAAN', [
-    swap('Civilized Adept', 'Force Adept', '', 'Slugthrowers or blaster pistols in place of primitive weapons, and Computer Use and Gather Information as class skills in place of Handle Animal and Survival.'),
+    swap('Civilized Adept', 'Force Adept', '', 'Slugthrowers or blaster pistols in place of primitive weapons, and Computer Use and Gather Information as class skills in place of Handle Animal and Survival.', { skills: { add: ['Computer Use', 'Gather Information'], remove: ['Handle Animal', 'Survival'] } }),
     swap('Force Target', 'Force Adept', 'Skill Emphasis', 'With one chosen weapon, use Wisdom in place of Dexterity to attack. A second weapon at 18th level.'),
     swap('Vanish', 'Force Adept', 'Comprehend speech', '+3 Force Stealth, and each use lasts 1 minute longer per Force adept level.', { bonus: ['Force Stealth', [[7, 3]]] }),
+  ]),
+  'Jedi Sentinel': arch(0, 'CCCCJJJJCCCCJCCCCCCC', [
+    swap('Unorthodox Training', 'Jedi Consular', '', 'Stealth skills in place of diplomacy: Disable Device, Disguise, Hide, Listen, Move Silently, Search and Spot become class skills; Diplomacy, Intimidate, Read/Write Language, Bluff, Speak Language and Treat Injury no longer are.',
+      { skills: { add: ['Disable Device', 'Disguise', 'Hide', 'Listen', 'Move Silently', 'Search', 'Spot'], remove: ['Diplomacy', 'Intimidate', 'Read/Write Language', 'Bluff', 'Speak Language', 'Treat Injury'] } }),
+    swap('Sentinel Bonus Feats', 'Jedi Consular', '', 'Bonus feats come from another list: Alertness, Aware, Cautious, Combat Expertise, Low Profile, Persuasive, Sharp-Eyed, Stealthy or Trustworthy.'),
+    swap('Fearless', 'Jedi Consular', 'Healing', 'Immune to fear effects, such as Fear, Intimidate and Frightful Presence.'),
   ]),
 };

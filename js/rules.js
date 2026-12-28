@@ -2,6 +2,7 @@
 // Numbers follow the 2002 Revised Core Rulebook; table numbers are noted beside each block.
 
 import { SPECIES, SPECIES_TRAITS, FEAT_BONUSES, REPEATABLE, CLASS_FEATS, SABER_LEVELS, WEAPONS, ARMOR as ARMOR_LIST, PRESTIGE, CLASS_POINTS, CLASS_DUE, FEAT_NEEDS, KNIGHT_FEAT, CLASS_ABILITIES, ARCHETYPES, abilityNote, JEDI_CLASSES, SITH_CLASSES } from './data.js';
+import { MERGED, MERGED_INTO, HOUSE_CLASSES } from './house.js';
 
 export const ABILITIES = [
   ['str', 'Strength'], ['dex', 'Dexterity'], ['con', 'Constitution'],
@@ -102,6 +103,12 @@ export const SKILLS = [
   sk('Tumble', 'dex', false, 'SG', ARMOR),
 ];
 
+// Skills of the house rules. Each belongs to every class that has one of its parts.
+export const HOUSE_SKILLS = Object.entries(MERGED).map(([name, parts]) => {
+  const own = SKILLS.filter((s) => parts.includes(s.name));
+  return sk(name, name === 'Perception' ? 'wis' : 'dex', true, own.map((s) => s.classes).join(''), { armor: name !== 'Perception', parts });
+});
+
 // Table 4-5
 const fs = (name, ability, feat, untrained, dark = false) => ({ name, ability, feat, untrained, dark });
 export const FORCE_SKILLS = [
@@ -187,7 +194,7 @@ export function classRow(row) {
   return out;
 }
 
-const skillInfo = new Map(SKILLS.map((s) => [s.name, s]));
+const skillInfo = new Map([...SKILLS, ...HOUSE_SKILLS].map((s) => [s.name, s]));
 const forceInfo = new Map([...FORCE_SKILLS, ...EXTRA_FORCE_SKILLS].map((s) => [s.name, s]));
 export const getSkill = (name) => skillInfo.get(name) || null;
 export const getForceSkill = (name) => forceInfo.get(name) || null;
@@ -240,7 +247,7 @@ export function abilityList(c) {
   return c.classes.filter((r) => !r.custom && CLASS_ABILITIES[r.name]).map((r) => {
     const { level } = classRow(r);
     const seen = new Set();
-    const list = CLASS_ABILITIES[r.name].map(([at, name]) => {
+    const list = ((c.house && HOUSE_CLASSES[r.name]?.abilities) || CLASS_ABILITIES[r.name]).map(([at, name]) => {
       const swap = dropped(variants, r.name, at, name);
       if (!swap) return { level: at, name, note: abilityNote(name), got: at <= level };
       const first = !seen.has(swap.name);
@@ -283,7 +290,7 @@ export function allFeats(c) {
 // "Knowledge (tactics)" becomes the target "Knowledge:tactics"
 export function skillTarget(text) {
   const [, name, spec] = String(text || '').trim().match(/^([^(]*?)\s*(?:\((.*)\))?$/) || [];
-  const known = [...SKILLS, ...FORCE_SKILLS, ...EXTRA_FORCE_SKILLS].find((s) => s.name.toLowerCase() === name?.toLowerCase());
+  const known = [...SKILLS, ...HOUSE_SKILLS, ...FORCE_SKILLS, ...EXTRA_FORCE_SKILLS].find((s) => s.name.toLowerCase() === name?.toLowerCase());
   return known ? known.name + (spec ? `:${spec.toLowerCase()}` : '') : null;
 }
 // What a feat adds, as [target, amount, type]
@@ -309,7 +316,7 @@ export function dueFeats(c, level) {
   for (let l = 3; l <= level; l += 3) res.push({ kind: 'Feat', from: `level ${l}` });
   const variants = chosenVariants(c);
   for (const r of c.classes.filter((x) => !x.custom)) {
-    for (const [l, kind] of CLASS_DUE[r.name] || PRESTIGE[r.name]?.due || []) if (l <= num(r.level) && !dropped(variants, r.name, l, kind)) res.push({ kind, from: `${r.name} ${l}` });
+    for (const [l, kind] of (c.house && HOUSE_CLASSES[r.name]?.due) || CLASS_DUE[r.name] || PRESTIGE[r.name]?.due || []) if (l <= num(r.level) && !dropped(variants, r.name, l, kind)) res.push({ kind, from: `${r.name} ${l}` });
   }
   if (levelsIn(c, JEDI_CLASSES) >= 7) res.push({ kind: KNIGHT_FEAT, from: 'Jedi level 7' });
   return res;
@@ -317,7 +324,8 @@ export function dueFeats(c, level) {
 
 // "Knowledge:sith" finds the best Knowledge row with that specialty.
 function ranksIn(c, target) {
-  const [name, spec] = target.split(':');
+  const [asked, spec] = target.split(':');
+  const name = (c.house && MERGED_INTO[asked]) || asked;
   return Math.max(0, ...[...c.skills, ...c.forceSkills]
     .filter((s) => s.name === name && (!spec || String(s.spec || '').toLowerCase().includes(spec))).map((s) => num(s.ranks)));
 }
@@ -399,20 +407,20 @@ function featProblems(c, out) {
 
 // ---------- skill points ----------
 
-export const pointsPerLevel = (row) => (row.custom ? num(row.points) : CLASS_POINTS[row.name] ?? PRESTIGE[row.name]?.points ?? 0);
+const pointsPerLevel = (c, row) => (row.custom ? num(row.points) : (c.house && HOUSE_CLASSES[row.name]?.points) || (CLASS_POINTS[row.name] ?? PRESTIGE[row.name]?.points ?? 0));
 // Points for one level: at least 1, four times as many at 1st level, and the extra of Humans and Vorzydiaks on top.
-export function levelPoints(row, intMod, species, first = false) {
-  const human = SPECIES_TRAITS[species]?.versatile ? 1 : 0;
-  return Math.max(1, pointsPerLevel(row) + intMod) * (first ? 4 : 1) + human * (first ? 4 : 1);
+export function levelPoints(c, row, intMod, first = false) {
+  const human = SPECIES_TRAITS[c.species]?.versatile ? 1 : 0;
+  return Math.max(1, pointsPerLevel(c, row) + intMod) * (first ? 4 : 1) + human * (first ? 4 : 1);
 }
 function skillBudget(c, out) {
   const intMod = abilityMod(out.ability.int.base);
   let earned = num(c.skillPointsMisc);
   c.classes.filter((r) => num(r.level) > 0).forEach((r, i) => {
     const { level } = classRow(r);
-    earned += (level - (i === 0 ? 1 : 0)) * levelPoints(r, intMod, c.species) + (i === 0 ? levelPoints(r, intMod, c.species, true) : 0);
+    earned += (level - (i === 0 ? 1 : 0)) * levelPoints(c, r, intMod) + (i === 0 ? levelPoints(c, r, intMod, true) : 0);
   });
-  const cost = (rows, calc) => rows.reduce((t, s, i) => t + num(s.ranks) * (calc[i].isClass ? 1 : 2), 0);
+  const cost = (rows, calc) => rows.reduce((t, s, i) => t + (calc[i].hidden ? 0 : num(s.ranks) * (calc[i].isClass ? 1 : 2)), 0);
   const spent = cost(c.skills, out.skills) + cost(c.forceSkills, out.forceSkills);
   return { earned, spent, left: earned - spent };
 }
@@ -540,7 +548,29 @@ const fitsSkill = (row) => (to) => {
 };
 
 export const isClassSkill = (className, info, custom = false) => !custom
-  && (LETTER[className] ? info.classes.includes(LETTER[className]) : !!PRESTIGE[className]?.skills.includes(info.name));
+  && (LETTER[className] ? info.classes.includes(LETTER[className]) : !!PRESTIGE[className]?.skills.some((s) => s === info.name || info.parts?.includes(s)));
+// The same for a character: archetype swaps and the species can add or remove class skills.
+export function hasClassSkill(c, className, info, custom = false) {
+  if (!info) return false;
+  const mine = (list) => (list || []).some((s) => s === info.name || info.parts?.includes(s));
+  if (mine(SPECIES_TRAITS[c.species]?.classSkills)) return true;
+  const swaps = chosenVariants(c).filter((v) => v.cls === className && v.skills);
+  if (swaps.some((v) => mine(v.skills.add))) return true;
+  return isClassSkill(className, info, custom) && !swaps.some((v) => v.skills.remove.includes(info.name));
+}
+// Which rows count: the merged skills with the house rules, the separate ones without.
+export const isHidden = (c, name) => (c.house ? name in MERGED_INTO : name in MERGED);
+// Turning the house rules on adds the merged skills with the best ranks of their parts. The separate rows stay stored, so it can be undone.
+export function setHouse(c, on) {
+  c.house = on;
+  if (!on) return;
+  for (const [name, parts] of Object.entries(MERGED)) {
+    if (c.skills.some((s) => s.name === name)) continue;
+    const old = c.skills.filter((s) => parts.includes(s.name));
+    const before = c.skills.findIndex((s) => getSkill(s.name) && s.name > name);
+    c.skills.splice(before < 0 ? c.skills.length : before, 0, { ...skillRow(name), ranks: Math.max(0, ...old.map((s) => num(s.ranks))), misc: Math.max(0, ...old.map((s) => num(s.misc))) });
+  }
+}
 
 // Everything on the sheet that is worked out rather than typed in.
 export function calculate(c) {
@@ -692,15 +722,18 @@ export function calculate(c) {
     let ability = info ? info.ability : s.ability || null;
     // Some species frighten with muscle rather than charm.
     if (s.name === 'Intimidate' && traits?.strIntimidate && (traits.strIntimidate === 'always' || mod('str') > mod('cha'))) ability = 'str';
-    const isClass = s.cls ? s.cls === 'class' : !!info && (rows.some((r) => isClassSkill(r.name, info, r.custom)) || !!traits?.classSkills?.includes(s.name));
+    const isClass = s.cls ? s.cls === 'class' : rows.some((r) => hasClassSkill(c, r.name, info, r.custom));
     const armorHit = info?.armor || s.armor ? out.checkPenalty : 0;
     const clumsy = ['str', 'dex'].includes(ability) ? -unskilledPenalty : 0;
     const penalty = Math.min(armorHit, clumsy) || 0;
     const ranks = num(s.ranks);
     const usable = ranks >= 1 || (info ? info.untrained : true);
     const max = isClass ? out.maxRanks.class : out.maxRanks.cross;
-    const extra = book.total(fitsSkill(s));
+    const best = (info?.parts || []).map((p) => book.total(p)).sort((a, b) => b.total - a.total)[0];
+    const own = book.total(fitsSkill(s));
+    const extra = best ? { total: own.total + best.total, why: [own.why, best.why].filter(Boolean).join(', ') } : own;
     return {
+      hidden: isHidden(c, s.name),
       bonus: extra.total, why: extra.why,
       ability, isClass, penalty, usable, max, mod: mod(ability),
       over: sum.level > 0 && ranks > max,
@@ -747,6 +780,7 @@ export function newCharacter(name = '') {
   }
   return {
     schema: 2,
+    house: false, // use the house rules
     auto: true, // add species and feat bonuses to the totals
     speciesInScores: true, // the scores typed in already include the species adjustments
     name, player: '', campaign: '', species: '', size: 'Medium',

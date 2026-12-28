@@ -255,7 +255,7 @@ export const CLASS_DUE = {
   'Jedi Guardian': [...due(TRAIN, 1, 3, 4), ...due(BONUS, 2, 8, 12, 18)],
 };
 export const KNIGHT_FEAT = KNIGHT; // once, when all Jedi levels together reach 7
-export const JEDI_CLASSES = new Set(['Jedi Consular', 'Jedi Guardian', 'Jedi Ace', 'Jedi Investigator', 'Jedi Master', 'Jedi Healer', 'Jedi Instructor', 'Jedi Scholar', 'Jedi Weapon Master']);
+export const JEDI_CLASSES = new Set(['Jedi Consular', 'Jedi Guardian', 'Jedi Ace', 'Jedi Investigator', 'Jedi Master', 'Jedi Healer', 'Jedi Instructor', 'Jedi Scholar', 'Jedi Weapon Master', 'Jedi Artisan', 'Jedi Watchman']);
 export const SITH_CLASSES = new Set(['Sith Acolyte', 'Sith Warrior', 'Sith Lord']);
 
 const feats = (...names) => ({ feats: names });
