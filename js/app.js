@@ -795,9 +795,9 @@ function factions() {
 
 function health() {
   return panel('Vitality and wounds', 'health', h('div', { class: 'grid' },
-    labelled('Vitality now', stepper('vitality.current', 'Vitality now')),
+    labelled('Current vitality', stepper('vitality.current', 'Current vitality')),
     h('label', { class: 'f' }, h('span', {}, 'Vitality total'), withWhy((c) => c.vitality, (c) => c.bonus.vitality.why), h('small', {}, 'Dice and Constitution'), number('vitality.max', 'Vitality from dice and Constitution')),
-    labelled('Wounds now', stepper('wounds.current', 'Wounds now')),
+    labelled('Current wounds', stepper('wounds.current', 'Current wounds')),
     h('label', { class: 'f' }, h('span', {}, 'Wounds total'), withWhy((c) => c.wounds, (c) => c.bonus.wounds.why), h('small', {}, 'Constitution + misc.'), number('wounds.misc')),
     labelled('Vitality die', out(() => sheet.data.classes.map((c) => R.findClass(c)?.die).filter(Boolean).join(', ') || 'See class')),
     labelled('Fatigued', field('fatigued', { type: 'check' }))),
