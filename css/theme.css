@@ -54,7 +54,8 @@ option, optgroup { background: var(--paper); color: var(--ink); }
 output.big { color: #fff; }
 .is-true span { color: #7be0a0; }
 .notice { background: #33290c; border-left: 3px solid var(--gold); }
-.skills tr.over { background: #45201d; }
+.skills tr.over, .skills tr.over td:nth-child(8) { background: #45201d; }
+.forceSkills td .big { color: var(--on-gold); } .forceSkills tr.locked td .big { color: var(--muted); }
 .fight, .damage { border-color: var(--rule); }
 
 /* sections */

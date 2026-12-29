@@ -115,9 +115,13 @@ input.big { font-weight: 700; font-size: 1.1rem; }
 .hint { margin: 0 0 .4rem; font-size: .85rem; color: var(--muted); }
 .skills th[scope=row] { min-width: 130px; } .skills th input { margin-top: 2px; }
 .skills td:nth-child(3) { min-width: 78px; } .skills td:nth-child(4), .skills td:nth-child(7) { min-width: 54px; }
+/* the totals stay in sight when a narrow table scrolls sideways */
+.skills td:nth-child(8), .skills thead th:nth-child(8) { position: sticky; right: 0; background: var(--paper); }
+.forceSkills td .big { display: block; min-width: 46px; padding: .15rem .3rem; text-align: center; background: var(--gold); color: #1b1503; border-radius: 5px; }
+.forceSkills tr.locked td .big { background: none; color: var(--muted); box-shadow: inset 0 0 0 1px var(--gold); }
 .skills input, .skills select { padding: .15rem .25rem; min-height: 28px; }
 .skills tr.cls th > span { font-weight: 700; }
-.skills tr.over { background: #fbe5e1; } .skills tr.over td:nth-child(4) input { border-color: var(--bad); }
+.skills tr.over, .skills tr.over td:nth-child(8) { background: #fbe5e1; } .skills tr.over td:nth-child(4) input { border-color: var(--bad); }
 .skills tr.locked th { color: var(--muted); }
 .skills abbr { text-decoration: none; color: var(--bad); }
 .notes p { margin: .5rem 0 0; color: var(--accent); }
@@ -207,7 +211,6 @@ main:has(#planner-button:not([hidden])) { padding-left: 44px; } main:has(.right-
   #bar { padding: .4rem .5rem; gap: .3rem; } #bar:has(.views) .tools { grid-column: 1 / -1; justify-content: start; } #bar:has(.views) .title { grid-column: 1 / -1; }
   .side-tabs { display: flex; margin: 0 -.5rem .5rem; } .side-tab { position: static; writing-mode: horizontal-tb; white-space: nowrap; padding: .4rem .6rem; font-size: .85rem; } .side-tabs { justify-content: space-between; align-items: start; gap: .5rem; } main .right-tabs.right-tabs { position: static; display: flex; flex-wrap: wrap; justify-content: end; gap: .4rem; margin-left: auto; } main:has(#planner-button:not([hidden])) { padding-left: .5rem; } main:has(.right-tabs) { padding-right: .5rem; } #bar .brand { text-align: left; }
   #bar button:not(.brand) { padding: .3rem .6rem; }
-  .skills td:nth-child(8), .skills thead th:nth-child(8) { position: sticky; right: 0; background: var(--paper); box-shadow: -6px 0 6px -6px #0004; }
   .columns.top { grid-template-columns: minmax(0, 1fr); } .top .identity { border-width: 0 0 1px; } .identity { order: -1; display: grid; grid-template-columns: 1fr 96px; gap: 0 .8rem; text-align: left; } .identity input { text-align: left; } .identity .hint { grid-column: 1; }
   .portrait { grid-area: 1 / 2 / span 3; margin: 0; } .portrait .blank { height: 96px; } .portrait img { max-height: 130px; } .layout-links { justify-content: start; margin: 0; }
   .views { flex-wrap: nowrap; } #bar .views.views button { flex: 1 1 auto; padding: .3rem .3rem; font-size: clamp(.6rem, 3.1vw, .88rem); letter-spacing: 0; white-space: nowrap; }
@@ -244,6 +247,7 @@ main:has(#planner-button:not([hidden])) { padding-left: 44px; } main:has(.right-
   .wide:has([data-pick]), .skills td:nth-child(3), .skills th:nth-child(3) { display: none; }
   .skills th, .skills td, .skills th[scope=row], .classes td, .classes td.name { min-width: 0 !important; position: static !important; box-shadow: none !important; }
   .skills input { width: 100%; }
+  .forceSkills td .big { background: none !important; color: inherit !important; min-width: 0; padding: 0 .2rem; box-shadow: none !important; border: 1px solid #999; }
   .classes td.name { width: 38%; } .classes th, .classes td { padding-inline: 1px; }
   .item, .line, tr { break-inside: avoid; }
 }
