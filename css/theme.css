@@ -79,6 +79,7 @@ output.big { color: #fff; } .big.big { color: var(--on-gold); } .abilities .big.
 .identity input { font-family: var(--title); font-size: 1.15rem; letter-spacing: .04em; color: #fff; }
 .dragging [data-zone] { outline-color: var(--accent); }
 .drop-line { box-shadow: 0 0 10px var(--gold); }
+.die span { background: linear-gradient(#35597a, #1b3044); color: #e6f3ff; font-family: var(--title); font-size: 1.05rem; } .die:hover:not(:disabled) { background: none; } .die:hover span, .die:focus-visible span { background: var(--gold); color: var(--on-gold); }
 .side { background: #0c141cf7; box-shadow: 0 0 24px #000a; }
 /* Fold all, Unfold all, Reset layout: keys on a ship's console, cut corners and a lamp each */
 .layout-links { flex-direction: column; gap: .4rem; }

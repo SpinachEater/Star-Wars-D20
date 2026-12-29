@@ -46,7 +46,8 @@ delete a sheet or alter a saved version from the page.
 - `npm start` serves the page at http://localhost:8000
 - `npm test` checks the calculations
 - `js/data.js` holds the reference tables, `js/rules.js` the calculations, `js/levels.js` level-ups and new
-  characters, `js/health.js` damage and rest, `js/layout.js` where sections sit, `js/fight.js` attack options
+  characters, `js/health.js` damage and rest, `js/layout.js` where sections sit, `js/fight.js` attack options,
+  `js/dice.js` dice rolls
 - `js/armory.js`, `js/gear.js`, `js/cyber.js`, `js/droids.js`, `js/ships.js`, `js/ailments.js` and `js/factions.js` hold
   one subject each: its tables and its calculations
 - `js/store.js` does the saving, `js/guides.js` the step-by-step dialogs, `js/app.js` the page

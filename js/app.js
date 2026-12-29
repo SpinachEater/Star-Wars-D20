@@ -14,6 +14,7 @@ import { startDroid } from './levels.js';
 import { GEAR, findGear, startingCredits } from './gear.js';
 import { CYBER, findCyber, partCost } from './cyber.js';
 import { isPortrait, readPortrait } from './portrait.js';
+import { DICE, describeRoll, natural, parseRoll, roll } from './dice.js';
 import { SECTIONS, VIEWS, ZONES, across, choose, newLayout, place, putAway, readLayout, step } from './layout.js';
 import { connect, Conflict } from './store.js';
 
@@ -200,6 +201,7 @@ async function showList() {
 function begin(rec) {
   hit.said = '';
   fight = newFight();
+  Object.assign(dice, { log: [], check: '' });
   if (!rec.version) keepView('all'); // a new sheet has to be filled in first
   loadLayout();
   sheet = { ...rec, savedJson: rec.version ? JSON.stringify(rec.data) : '' };
@@ -616,22 +618,20 @@ function droid() {
   (el) => { el.hidden = !isDroid(sheet.data); });
 }
 
-// Sidebars, each opened by a tab on the edge of the screen: future class choices at the left, what the character can do
-// at the right. One is open at a time, so the sheet between them keeps its room.
-const SIDES = ['planner', 'traits', 'powers', 'class-features'];
+// Sidebars, each opened by a tab on the edge of the screen: future class choices and dice at the left, what the
+// character can do at the right. One is open at a time, so the sheet between them keeps its room.
+const SIDES = ['planner', 'dice', 'traits', 'powers', 'class-features'];
 const sideOpen = (id) => layout.folded[id] === false;
 function showSide(id, open) {
   for (const x of SIDES) {
     const on = x === id && open;
     fold(x, !on);
     $(`#${x}`).hidden = !on;
-    const tab = $(`#${x}-button`);
-    tab.setAttribute('aria-expanded', String(on));
-    if (x === 'planner') tab.hidden = on; // its panel covers the tab; the ones at the right move along with theirs
+    $(`#${x}-button`).setAttribute('aria-expanded', String(on));
   }
   (open ? $(`#${id} select, #${id} .x`) : $(`#${id}-button`)).focus({ preventScroll: true });
 }
-const sideTab = (id, title, hint) => h('button', { type: 'button', id: `${id}-button`, class: 'side-tab', 'aria-expanded': String(sideOpen(id)), hidden: id === 'planner' && sideOpen(id), title: hint, onclick: () => showSide(id, !sideOpen(id)) }, title);
+const sideTab = (id, title, hint) => h('button', { type: 'button', id: `${id}-button`, class: 'side-tab', 'aria-expanded': String(sideOpen(id)), title: hint, onclick: () => showSide(id, !sideOpen(id)) }, title);
 const sidebar = (id, title, ...content) => h('aside', { id, class: 'side', 'aria-label': title, hidden: !sideOpen(id) },
   h('h2', {}, title),
   act('\u00d7', () => showSide(id, false), { class: 'x', 'aria-label': `Close ${title}`, title: 'Close' }),
@@ -648,6 +648,72 @@ function speciesTraits() {
   }), h('h3', {}, 'More traits'), field('traits', { type: 'area', label: 'More traits', rows: 8, placeholder: 'Write any other traits here' }));
 }
 const classFeatures = () => sidebar('class-features', 'Class features', field('features', { type: 'area', label: 'Class features', rows: 20, placeholder: 'Write your class features here' }));
+
+// Dice. The rolls stay on this page only: they are not part of the character and are not saved.
+const dice = { log: [], count: 1, extra: 0, check: '', text: '' };
+// Everything on the sheet that is rolled: [group, [[key, name, rolls], ...]].
+function rollable(c) {
+  const all = (text, lead = '') => { const list = String(text ?? '').split('/').map((t) => parseRoll(lead + (lead && /^\s*\d/.test(t) ? '+' : '') + t)); return list.every(Boolean) && list.length ? list : null; };
+  const d20 = (key, name, n) => [key, `${name} ${typeof n === 'number' ? R.signed(n) : n}`, all(typeof n === 'number' ? R.signed(n) : n, 'd20')];
+  const { weapons } = sheet.data;
+  const name = (w, i) => w.name || `Weapon ${i + 1}`;
+  const skills = (path, list) => sheet.data[path].map((s, i) => [s, list[i], i]).filter(([s, r]) => r?.usable && r.total !== null && !(path === 'skills' && R.isHidden(sheet.data, s.name)))
+    .map(([s, r, i]) => d20(`${path}.${i}`, [s.name || 'Skill', s.spec && `(${s.spec})`].filter(Boolean).join(' '), r.total));
+  return [
+    ['Combat', [d20('init', 'Initiative', c.initiative), ...[['fort', 'Fortitude save'], ['ref', 'Reflex save'], ['will', 'Will save']].map(([k, n]) => d20(k, n, c.saves[k].total)),
+      ...[['melee', 'Melee attack'], ['ranged', 'Ranged attack']].map(([k, n]) => d20(k, n, c.attack[k].text))]],
+    ['Weapons', weapons.flatMap((w, i) => (c.weapons[i] ? [d20(`hit.${i}`, `${name(w, i)}: attack`, w.attack || c.weapons[i].text), [`dmg.${i}`, `${name(w, i)}: damage ${c.weapons[i].damage}`, all(c.weapons[i].damage)]] : []))],
+    ['Abilities', R.ABILITIES.map(([k, n]) => d20(k, n, c.ability[k].mod))],
+    ['Skills', skills('skills', c.skills)],
+    ['Force skills', skills('forceSkills', c.forceSkills)],
+  ].map(([g, list]) => [g, list.filter((x) => x[2])]).filter(([, list]) => list.length);
+}
+function diceBox() {
+  const result = h('div', { id: 'rolled', role: 'status' });
+  const past = h('ol', { class: 'past', 'aria-label': 'Earlier rolls' });
+  const clear = h('button', { type: 'button', class: 'quiet', onclick: () => { dice.log = []; show(); } }, 'Clear');
+  const show = (fresh) => {
+    const [last, ...rest] = dice.log;
+    result.replaceChildren(...(last ? [h('b', {}, last.name), ...last.rolls.map((r) => h('div', { class: `throw ${fresh ? 'fresh' : ''}` }, h('output', { class: 'big' }, String(r.total).replace('-', '\u2212')),
+      h('span', {}, describeRoll(r), natural(r) > 0 && h('strong', {}, ` Natural ${natural(r)}`))))] : [h('p', { class: 'hint' }, 'Press a die to roll it.')]));
+    past.replaceChildren(...rest.map((x) => h('li', {}, h('span', {}, x.name), h('b', { title: x.rolls.map(describeRoll).join(' | ') }, x.rolls.map((r) => String(r.total).replace('-', '\u2212')).join(', ')))));
+    clear.hidden = !dice.log.length;
+  };
+  const throwAll = (name, list) => {
+    const extra = Math.trunc(R.num(dice.extra));
+    dice.log.unshift({ name: extra ? `${name}, ${R.signed(extra)} extra` : name, rolls: list.map((t) => roll(extra ? [...t, { sign: Math.sign(extra), add: Math.abs(extra) }] : t)) });
+    dice.log.length = Math.min(dice.log.length, 11);
+    show(true);
+  };
+  const amount = (key, label, rest) => labelled(label, h('input', { type: 'number', 'aria-label': label, value: dice[key], oninput: (e) => { dice[key] = e.target.value; }, ...rest }));
+  let options = '';
+  const pick = live(h('select', { 'aria-label': 'What to roll for', onchange: (e) => { dice.check = e.target.value; } }), (el, c) => {
+    const groups = rollable(c);
+    const now = JSON.stringify(groups.map(([g, list]) => [g, list.map(([k, n]) => [k, n])]));
+    if (now === options) return;
+    options = now;
+    el.replaceChildren(h('option', { value: '' }, 'Pick a check…'), ...groups.map(([label, list]) => h('optgroup', { label }, list.map(([k, n]) => h('option', { value: k, selected: k === dice.check }, n)))));
+  });
+  const typed = () => {
+    const terms = parseRoll(dice.text);
+    if (terms) throwAll(dice.text.trim(), [terms]); else toast('Write a roll like 2d6+3.');
+  };
+  show();
+  return sidebar('dice', 'Dice', result,
+    h('div', { class: 'dice' }, DICE.map((n) => h('button', { type: 'button', class: `die d${n}`, 'aria-label': `Roll d${n}`, onclick: () => {
+      const count = Math.min(100, Math.max(1, Math.trunc(R.num(dice.count)) || 1));
+      throwAll(`${count}d${n}`, [parseRoll(`${count}d${n}`)]);
+    } }, h('span', {}, `d${n}`)))),
+    h('div', { class: 'grid pair' }, amount('count', 'How many dice', { min: 1, max: 100 }), amount('extra', 'Extra modifier')),
+    h('h3', {}, 'From the sheet'),
+    h('div', { class: 'row' }, pick, h('button', { type: 'button', onclick: () => {
+      const found = rollable(calc).flatMap(([, list]) => list).find(([k]) => k === pick.value);
+      if (found) throwAll(found[1], found[2]); else toast('Pick what to roll for first.');
+    } }, 'Roll')),
+    h('h3', {}, 'Any roll'),
+    h('div', { class: 'row' }, h('input', { type: 'text', 'aria-label': 'Any roll', placeholder: 'e.g. 2d6+3', value: dice.text, oninput: (e) => { dice.text = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') typed(); } }), h('button', { type: 'button', onclick: typed }, 'Roll')),
+    h('h3', {}, 'Earlier rolls ', clear), past);
+}
 
 function planner() {
   return sidebar('planner', 'Class planner',
@@ -1465,11 +1531,14 @@ function drawSheet() {
   main.dataset.view = view;
   const zone = (name, cls = '') => h('div', { class: `col ${cls}`, 'data-zone': name });
   main.replaceChildren(h('div', { class: 'side-tabs' },
-    sideTab('planner', 'Class planner', 'Archetype and prestige class requirements'),
+    h('div', { class: 'left-tabs' },
+      sideTab('planner', 'Class planner', 'Archetype and prestige class requirements'),
+      sideTab('dice', 'Dice', 'Roll dice, or a check from the sheet')),
     h('div', { class: 'right-tabs' },
       sideTab('traits', 'Species traits', 'Bonus feats and traits of the species'),
       sideTab('powers', 'Class abilities', 'What your classes give you, level by level'),
       sideTab('class-features', 'Class features', 'Your own notes about class features'))),
+    diceBox(), // outside the sheet itself, so it also rolls while an old version is shown
     h('fieldset', { class: 'sheet', disabled: !!sheet.viewing },
     planner(),
     top,

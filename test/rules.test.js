@@ -10,6 +10,7 @@ import * as S from '../js/ships.js';
 import * as D from '../js/droids.js';
 import * as L from '../js/levels.js';
 import * as Lay from '../js/layout.js';
+import * as Dice from '../js/dice.js';
 import * as P from '../js/portrait.js';
 import * as H from '../js/health.js';
 import * as F from '../js/fight.js';
@@ -1257,4 +1258,27 @@ test('sections can be moved, and a stored layout always holds every section once
   let l = a;
   for (const id of Lay.SECTIONS) for (const z of Lay.ZONES) { l = Lay.place(l, id, z, 'gear'); assert.deepEqual(all(l), all(a)); }
   assert.deepEqual(a, Lay.newLayout());
+});
+
+test('dice: reading rolls', () => {
+  assert.deepEqual(Dice.parseRoll('2d6+2d8 + 3'), [{ sign: 1, count: 2, sides: 6 }, { sign: 1, count: 2, sides: 8 }, { sign: 1, add: 3 }]);
+  assert.deepEqual(Dice.parseRoll('D20\u22121'), [{ sign: 1, count: 1, sides: 20 }, { sign: -1, add: 1 }]);
+  for (const bad of ['', 'vs Will save', '2d', 'd1', '0d6', '101d6', '60d6+60d6', '2d6 stun', '+', '2d6++1', null]) assert.equal(Dice.parseRoll(bad), null, String(bad));
+});
+
+test('dice: totals, descriptions and fairness', () => {
+  let n = 0;
+  const r = Dice.roll(Dice.parseRoll('2d6-d4+3'), () => [3, 5, 2][n++]);
+  assert.equal(r.total, 9);
+  assert.equal(Dice.describeRoll(r), '2d6 (3, 5) \u2212 1d4 (2) + 3');
+  assert.equal(Dice.natural(Dice.roll(Dice.parseRoll('d20+5'), () => 20)), 20);
+  assert.equal(Dice.natural(Dice.roll(Dice.parseRoll('2d20'), () => 20)), 0);
+  for (const sides of Dice.DICE) {
+    const seen = new Map();
+    for (let i = 0; i < sides * 400; i++) { const v = Dice.die(sides); seen.set(v, (seen.get(v) || 0) + 1); }
+    assert.equal(seen.size, sides);
+    assert.ok(Math.min(...seen.keys()) === 1 && Math.max(...seen.keys()) === sides);
+    // six standard deviations: a fair die practically never fails this
+    for (const c of seen.values()) assert.ok(Math.abs(c - 400) < 120, `d${sides}: ${c}`);
+  }
 });
