@@ -60,6 +60,10 @@ small { color: var(--muted); font-size: .75rem; }
 output { font-variant-numeric: tabular-nums; }
 .f > output { display: block; min-height: 34px; padding: .3rem 0; }
 output.big { font-weight: 700; font-size: 1.1rem; }
+/* every total is a yellow box; ability modifiers and Force points are not totals */
+.big.big { background: var(--gold); color: #1b1503; border-radius: 5px; text-align: center; } .big:empty:not(input) { visibility: hidden; }
+.f > output.big { width: fit-content; min-width: 3rem; max-width: 100%; padding: .3rem .6rem; }
+.abilities .big.big, .quick .big.big { background: none; color: inherit; }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
 th, td { padding: .15rem .2rem; text-align: center; font-weight: 400; }
@@ -76,7 +80,7 @@ tbody tr { border-top: 1px solid var(--soft); }
 .line > b, .stat > b { line-height: 34px; }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin-bottom: .6rem; } .stat { display: grid; grid-template-columns: 5rem 6rem; gap: .5rem; }
 .total { position: relative; display: block; min-width: 4.2rem; cursor: help; }
-.total > .big { display: block; line-height: 32px; text-align: center; white-space: nowrap; border: 1px solid var(--accent); border-radius: 6px; background: var(--soft); }
+.total > .big { display: block; line-height: 32px; text-align: center; white-space: nowrap; border: 1px solid var(--gold); }
 .stat .big { font-size: 1.35rem; } .stat:last-child { justify-content: end; }
 .tip { position: absolute; z-index: 3; top: calc(100% - 1px); left: 0; width: 15rem; padding: .6rem .7rem; visibility: hidden; opacity: 0; transition: .12s .12s; cursor: default; background: var(--paper); border: 1px solid var(--accent); border-radius: 6px; box-shadow: 0 6px 20px #0006; }
 .stat .tip { left: auto; right: 0; }
@@ -117,8 +121,8 @@ input.big { font-weight: 700; font-size: 1.1rem; }
 .skills td:nth-child(3) { min-width: 78px; } .skills td:nth-child(4), .skills td:nth-child(7) { min-width: 54px; }
 /* the totals stay in sight when a narrow table scrolls sideways */
 .skills td:nth-child(8), .skills thead th:nth-child(8) { position: sticky; right: 0; background: var(--paper); }
-.forceSkills td .big { display: block; min-width: 46px; padding: .15rem .3rem; text-align: center; background: var(--gold); color: #1b1503; border-radius: 5px; }
-.forceSkills tr.locked td .big { background: none; color: var(--muted); box-shadow: inset 0 0 0 1px var(--gold); }
+.skills td .big { display: block; min-width: 46px; padding: .15rem .3rem; }
+.skills tr.unusable td .big { background: none; color: var(--muted); box-shadow: inset 0 0 0 1px var(--gold); }
 .skills input, .skills select { padding: .15rem .25rem; min-height: 28px; }
 .skills tr.cls th > span { font-weight: 700; }
 .skills tr.over, .skills tr.over td:nth-child(8) { background: #fbe5e1; } .skills tr.over td:nth-child(4) input { border-color: var(--bad); }
@@ -247,7 +251,7 @@ main:has(#planner-button:not([hidden])) { padding-left: 44px; } main:has(.right-
   .wide:has([data-pick]), .skills td:nth-child(3), .skills th:nth-child(3) { display: none; }
   .skills th, .skills td, .skills th[scope=row], .classes td, .classes td.name { min-width: 0 !important; position: static !important; box-shadow: none !important; }
   .skills input { width: 100%; }
-  .forceSkills td .big { background: none !important; color: inherit !important; min-width: 0; padding: 0 .2rem; box-shadow: none !important; border: 1px solid #999; }
+  .big.big.big { background: none !important; color: inherit !important; box-shadow: none !important; } .skills td .big { min-width: 0; padding: 0 .2rem; border: 1px solid #999; }
   .classes td.name { width: 38%; } .classes th, .classes td { padding-inline: 1px; }
   .item, .line, tr { break-inside: avoid; }
 }

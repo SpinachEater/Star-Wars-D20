@@ -51,11 +51,11 @@ input:hover, select:hover, textarea:hover { border-color: #5f7a92; }
 input[type=checkbox] { accent-color: var(--gold); }
 option, optgroup { background: var(--paper); color: var(--ink); }
 ::placeholder { color: #8496a6; }
-output.big { color: #fff; }
+output.big { color: #fff; } .big.big { color: var(--on-gold); } .abilities .big.big, .quick .big.big { color: #fff; }
 .is-true span { color: #7be0a0; }
 .notice { background: #33290c; border-left: 3px solid var(--gold); }
 .skills tr.over, .skills tr.over td:nth-child(8) { background: #45201d; }
-.forceSkills td .big { color: var(--on-gold); } .forceSkills tr.locked td .big { color: var(--muted); }
+.skills tr.unusable td .big { color: var(--muted); }
 .fight, .damage { border-color: var(--rule); }
 
 /* sections */

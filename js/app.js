@@ -1025,6 +1025,7 @@ function skillTable(path, title, force) {
       el.className = `${r.isClass ? 'cls' : ''} ${r.over ? 'over' : ''}`;
       el.title = r.locked ? `Needs ${r.locked}` : r.over ? `More than the maximum of ${r.max} ranks` : '';
       el.classList.toggle('locked', !!r.locked);
+      el.classList.toggle('unusable', !r.usable);
     });
   });
   const max = out((c) => { const m = force ? c.maxForceRanks : c.maxRanks; return `Maximum ranks: ${m.class} class, ${m.cross} cross-class`; });
@@ -1250,7 +1251,7 @@ function gear() {
     addButton('gear', () => ({ name: '', qty: 1, weight: '' }), 'Add item'),
     h('div', { class: 'grid' },
       labelled('Credits', number('credits')),
-      labelled('Total weight', out((c) => `${c.weight} kg`)),
+      labelled('Total weight', out((c) => `${c.weight} kg`, 'big')),
       labelled('Load', out((c) => c.load)),
       labelled('Light / medium / heavy', out((c) => `${c.loads.join(' / ')} kg`))),
     start, jedi);
