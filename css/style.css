@@ -167,7 +167,7 @@ img.large { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto; }
 /* the sidebars at both sides */
 .side { position: fixed; z-index: 4; top: var(--bar, 52px); bottom: 0; width: 320px; max-width: 88vw; overflow: auto; padding: .8rem; background: var(--paper); box-shadow: 0 0 12px #0003; }
 #planner, #dice { left: 0; border-right: 1px solid var(--line); } .right-sides { display: contents; } .right-sides > .side { right: 0; border-left: 1px solid var(--line); }
-#traits textarea { min-height: 9rem; } #class-features textarea { height: calc(100% - 3.5rem); min-height: 12rem; }
+#traits textarea { min-height: 9rem; } :is(#class-features, #my-notes) textarea { height: calc(100% - 3.5rem); min-height: 12rem; }
 #traits ul { margin: .3rem 0 1rem; padding-left: 1.2rem; } #traits li { margin-bottom: .4rem; }
 .side > .x { position: absolute; top: .4rem; right: .4rem; width: 36px; height: 36px; display: grid; place-items: center; }
 /* their buttons are tabs on the edges of the screen */
@@ -252,8 +252,8 @@ main:has(.left-tabs) { padding-left: 44px; } main:has(.right-tabs) { padding-rig
   #bar, #toast, #planner, #dice, .side-tab, .side .hint, .damage, .fight, .tradition .hint, .class-abilities details, .budget .hint, .notice, .add, .x, .stepper button, .hint, .force:not([open]) { display: none !important; }
   .portrait.empty, .quick, #put-away, .grip, .layout-links, .fold::before { display: none !important; } .columns.top { grid-template-columns: 3fr 1fr 3fr; margin: 0; } .top-box .panel { border: 0; } .top .identity { border-width: 0 1px; } .identity { order: 0; display: block; text-align: center; } .identity input { text-align: center; } .identity .portrait { margin-top: .3rem; }
   .fold { margin: 0; padding: 0; }
-  .right-sides { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; align-items: start; } .right-sides > .side { display: block !important; position: static; width: auto; max-width: none; overflow: visible; border: 1px solid #999; border-radius: 8px; box-shadow: none; padding: .4rem; } .right-sides > #class-features { grid-column: 1 / -1; break-inside: avoid; } .side h2 { font-size: 1.15rem; margin: 0 0 .3rem; }
-  #traits textarea, #class-features textarea { height: auto; min-height: 0; field-sizing: content; }
+  .right-sides { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; align-items: start; } .right-sides > .side { display: block !important; position: static; width: auto; max-width: none; overflow: visible; border: 1px solid #999; border-radius: 8px; box-shadow: none; padding: .4rem; } .right-sides > :is(#class-features, #my-notes) { grid-column: 1 / -1; break-inside: avoid; } .side h2 { font-size: 1.15rem; margin: 0 0 .3rem; }
+  #traits textarea, :is(#class-features, #my-notes) textarea { height: auto; min-height: 0; field-sizing: content; }
   .total > .big { line-height: 1.5; border-color: #999; background: none; } .line > b, .stat > b, .part > output { line-height: 1.6; min-height: 0; } .line .tip { display: none; }
   .stat, .stat:last-child { grid-template-columns: 5rem 1fr; justify-content: normal; } .stat .big { width: 6rem; } .stat .tip { visibility: visible; opacity: 1; position: static; display: flex; flex-wrap: wrap; gap: 0 .6rem; width: auto; padding: 0; border: 0; box-shadow: none; } .stat .tip > b { display: none; } .stat .tip > span { display: flex; gap: .25rem; min-height: 0; border: 0; } .stat .tip input { width: 1.6rem; }
   .columns { grid-template-columns: 1fr 1fr; }

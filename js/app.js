@@ -620,7 +620,7 @@ function droid() {
 
 // Sidebars, each opened by a tab on the edge of the screen: future class choices and dice at the left, what the
 // character can do at the right. One is open at a time, so the sheet between them keeps its room.
-const SIDES = ['planner', 'dice', 'traits', 'powers', 'class-features'];
+const SIDES = ['planner', 'dice', 'traits', 'powers', 'class-features', 'my-notes'];
 const sideOpen = (id) => layout.folded[id] === false;
 function showSide(id, open) {
   for (const x of SIDES) {
@@ -647,6 +647,7 @@ function speciesTraits() {
       ...(lines.length ? lines : [h('p', { class: 'hint' }, species ? 'The sheet has no bonus feats or traits for this species.' : 'Pick a species in Character details to see its bonus feats and traits.')]));
   }), h('h3', {}, 'More traits'), field('traits', { type: 'area', label: 'More traits', rows: 8, placeholder: 'Write any other traits here' }));
 }
+const notes = () => sidebar('my-notes', 'Notes', field('notes', { type: 'area', label: 'Notes', rows: 20, placeholder: 'Write your notes here' }));
 const classFeatures = () => sidebar('class-features', 'Class features', field('features', { type: 'area', label: 'Class features', rows: 20, placeholder: 'Write your class features here' }));
 
 // Dice. The rolls stay on this page only: they are not part of the character and are not saved.
@@ -1517,7 +1518,6 @@ function drawSheet() {
   module('force', force, 'Force skills and feats'); module('craft', craft());
   module('feats', feats('feats', 'Feats', R.FEATS)); module('factions', factions()); module('languages', languages());
   module('gear', gear()); module('cybernetics', cybernetics());
-  module('notes', panel('Notes', 'text', field('notes', { type: 'area', label: 'Notes', rows: 8 })));
   // The container at the top always holds these three. It folds as a whole, and they stay open inside it.
   const fixed = (id, el) => h('div', { class: 'module', 'data-module': id }, el);
   const top = module('top', panel('Character', 'top-box', h('div', { class: 'columns top' }, fixed('classes', classes()), identity(), fixed('details', details()))));
@@ -1537,7 +1537,8 @@ function drawSheet() {
     h('div', { class: 'right-tabs' },
       sideTab('traits', 'Species traits', 'Bonus feats and traits of the species'),
       sideTab('powers', 'Class abilities', 'What your classes give you, level by level'),
-      sideTab('class-features', 'Class features', 'Your own notes about class features'))),
+      sideTab('class-features', 'Class features', 'Your own notes about class features'),
+      sideTab('my-notes', 'Notes', 'Anything else to remember about this character'))),
     diceBox(), // outside the sheet itself, so it also rolls while an old version is shown
     h('fieldset', { class: 'sheet', disabled: !!sheet.viewing },
     planner(),
@@ -1546,7 +1547,7 @@ function drawSheet() {
     h('div', { class: 'columns' }, zone('left'), zone('right')),
     zone('across', 'across'),
     h('div', { class: 'columns' }, zone('left2'), zone('right2')),
-    h('div', { class: 'right-sides' }, classAbilities(), speciesTraits(), classFeatures()),
+    h('div', { class: 'right-sides' }, classAbilities(), speciesTraits(), classFeatures(), notes()),
     h('div', { id: 'away', hidden: true })),
     h('p', { id: 'put-away' }));
   arrange();

@@ -1240,15 +1240,17 @@ test('sections can be moved, and a stored layout always holds every section once
   const all = (l) => Object.values(l.zones).flat().sort();
   assert.deepEqual(Lay.readLayout(null), a);
   assert.deepEqual(Lay.readLayout({ zones: 'x', folded: 3 }), a);
-  const b = Lay.readLayout({ zones: { left: ['notes', 'bogus', 'notes', 'skills'], right: ['skills'] }, folded: { notes: true, x: 'no' } });
+  const b = Lay.readLayout({ zones: { left: ['cybernetics', 'bogus', 'cybernetics', 'skills'], right: ['skills'] }, folded: { cybernetics: true, x: 'no' } });
   assert.deepEqual(all(b), all(a));
-  assert.deepEqual(b.zones.left.slice(0, 2), ['notes', 'skills']);
-  assert.deepEqual(b.folded, { notes: true });
+  assert.deepEqual(b.zones.left.slice(0, 2), ['cybernetics', 'skills']);
+  // Notes became a tab, so an arrangement stored before that lets go of it.
+  assert.deepEqual(Lay.readLayout({ zones: { right2: ['notes', 'gear'] } }).zones.right2, ['gear', 'cybernetics']);
+  assert.deepEqual(b.folded, { cybernetics: true });
   assert.deepEqual(Lay.step(a, 'ailments', -1).zones.left.slice(1, 3), ['ailments', 'combat']);
   assert.deepEqual(Lay.step(a, 'combat', 1).zones.left.slice(1, 3), ['ailments', 'combat']);
   assert.equal(Lay.step(a, 'droid', -1), a);
   assert.deepEqual(Lay.step(a, 'health', -1).zones.over, ['droid', 'health']);
-  assert.equal(Lay.step(a, 'notes', 1), a);
+  assert.equal(Lay.step(a, 'cybernetics', 1), a);
   assert.deepEqual(Lay.step(a, 'skills', 1).zones.across, ['skills', 'force', 'craft']);
   assert.deepEqual(Lay.across(a, 'combat').zones.right, ['combat', 'abilities', 'skills']);
   // A layout stored before a section existed there gets it in its usual place.
